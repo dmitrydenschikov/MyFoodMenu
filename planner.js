@@ -1,0 +1,88 @@
+(function () {
+  'use strict';
+  const C = window.Core;
+  const { $, $$, esc } = C;
+  C.renderChrome('planner');
+
+  // ---------- построение формы ----------
+  $('#store').innerHTML = window.STORES.map((s) => `<option value="${s.id}">${esc(s.label)}</option>`).join('');
+  const LIKE_ICONS = { porridge: '🥣', soup: '🍲', chicken: '🍗', meat: '🥩', fish: '🐟', veg: '🥦', potato: '🥔', pasta: '🍝', dairy: '🧀', eggs: '🥚', bakery: '🥞' };
+  $('#likes').innerHTML = window.LIKES.map((l) =>
+    `<label class="chip"><input type="checkbox" value="${l.id}"><span>${LIKE_ICONS[l.id] || ''} ${esc(l.label)}</span></label>`).join('');
+  $('#dislikes').innerHTML = window.DISLIKES.map((l) =>
+    `<label class="chip"><input type="checkbox" value="${l.id}"><span>${esc(l.label)}</span></label>`).join('');
+  const groups = {};
+  window.PRODUCTS.forEach((p) => { (groups[p.cat] = groups[p.cat] || []).push(p); });
+  $('#pantry').innerHTML = Object.entries(window.CATEGORIES).map(([cat, label]) => groups[cat] ? `
+    <div class="pantry-group"><h3>${window.CATEGORY_EMOJI[cat] || ''} ${esc(label)}</h3><div class="chips">
+      ${groups[cat].map((p) => `<label class="chip"><input type="checkbox" value="${p.id}"><span>${p.emoji} ${esc(C.shortName(p))}</span></label>`).join('')}
+    </div></div>` : '').join('');
+
+  // ---------- чтение / запись ----------
+  const checked = (sel) => $$(sel + ' input:checked').map((i) => i.value);
+  function read() {
+    return {
+      budget: +$('#budget').value || 80,
+      people: C.clamp(+$('#people').value || 1, 1, 8),
+      store: $('#store').value,
+      meals: checked('#meals'),
+      kcalMode: $('input[name=kcalMode]:checked').value,
+      kcalValue: +$('#kcalValue').value || 2000,
+      sex: $('#sex').value, age: +$('#age').value || 30, height: +$('#height').value || 170, weight: +$('#weight').value || 70,
+      activity: +$('#activity').value, goal: +$('#goal').value,
+      likes: checked('#likes'), dislikes: checked('#dislikes'), pantry: checked('#pantry'),
+      level: +($('input[name=level]:checked') || { value: 2 }).value,
+      weekendHard: $('#weekendHard').checked,
+      maxTime: +$('#maxTime').value,
+    };
+  }
+  function write(s) {
+    const setChecks = (sel, vals) => $$(sel + ' input').forEach((i) => { i.checked = vals.includes(i.value); });
+    $('#budget').value = s.budget; $('#people').value = s.people; $('#store').value = s.store;
+    setChecks('#meals', s.meals);
+    $$('input[name=kcalMode]').forEach((i) => { i.checked = i.value === s.kcalMode; });
+    $$('input[name=level]').forEach((i) => { i.checked = +i.value === +s.level; });
+    $('#weekendHard').checked = !!s.weekendHard; $('#maxTime').value = String(s.maxTime || 0);
+    $('#kcalValue').value = s.kcalValue; $('#sex').value = s.sex; $('#age').value = s.age;
+    $('#height').value = s.height; $('#weight').value = s.weight;
+    $('#activity').value = String(s.activity); $('#goal').value = String(s.goal);
+    setChecks('#likes', s.likes); setChecks('#dislikes', s.dislikes); setChecks('#pantry', s.pantry);
+  }
+
+  function refresh() {
+    const s = read();
+    $('#kcalManual').hidden = s.kcalMode !== 'manual';
+    $('#kcalCalc').hidden = s.kcalMode === 'manual';
+    const target = C.targetKcal(s);
+    if (s.kcalMode === 'manual') {
+      $('#kcalResult').innerHTML = `<div class="big">${target} <small>ккал/день</small></div>`;
+    } else {
+      const k = C.calcKcal(s);
+      $('#kcalResult').innerHTML = `<div class="big">${k.target} <small>ккал/день</small></div>
+        <div class="meta">ИМТ ${k.bmi.toFixed(1)} — ${C.bmiLabel(k.bmi)}<br>базовый обмен ${Math.round(k.bmr)} · с активностью ${Math.round(k.tdee)}</div>`;
+    }
+    const lv = window.LEVELS[s.level].label.toLowerCase();
+    $('#actionSum').innerHTML = `<b>${s.budget} р.</b> на ${s.people} ${C.plural(s.people, 'человека', 'человек', 'человек')} · ${target} ккал/день · ${s.meals.length} ${C.plural(s.meals.length, 'приём', 'приёма', 'приёмов')} · ${lv}`;
+    C.saveSettings(s);
+  }
+
+  write(C.loadSettings());
+  refresh();
+  $('#settings').addEventListener('input', refresh);
+  $('#settings').addEventListener('change', refresh);
+  $('#budgetPresets').addEventListener('click', (e) => { if (e.target.dataset.v) { $('#budget').value = e.target.dataset.v; refresh(); } });
+  $('#pantryTypical').addEventListener('click', () => { $$('#pantry input').forEach((i) => { if (C.TYPICAL_PANTRY.includes(i.value)) i.checked = true; }); refresh(); });
+  $('#pantryClear').addEventListener('click', () => { $$('#pantry input').forEach((i) => { i.checked = false; }); refresh(); });
+
+  $('#generate').addEventListener('click', () => {
+    const s = read();
+    if (!s.meals.length) { C.toast('Выберите хотя бы один приём пищи'); return; }
+    const btn = $('#generate');
+    btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Подбираем блюда…';
+    setTimeout(() => {
+      const res = C.generateMenu(s);
+      if (res.error) { C.toast(res.error); btn.disabled = false; btn.textContent = 'Составить меню →'; return; }
+      location.href = 'menu.html';
+    }, 30);
+  });
+})();
