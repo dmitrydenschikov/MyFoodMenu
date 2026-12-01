@@ -100,7 +100,7 @@
     apiQty: (it, units) => (it.byWeight ? Math.round(units * it.step * 1000) / 1000 : units),
     async addToCart(lines) {
       const H = { Accept: 'application/json', 'Content-Type': 'application/json', 'Web-User-Agent': 'SiteEdostavka/1.0.0' };
-      const NEED_LOGIN = 'Е-доставка кладёт товары в корзину, только когда известно, куда доставлять. Войдите в аккаунт или укажите адрес доставки (вверху страницы), затем нажмите «Добавить» ещё раз.';
+      const NEED_LOGIN = 'Е-доставка кладёт товары в корзину, только когда известно, куда доставлять. Войдите в аккаунт или укажите адрес доставки (вверху страницы), затем нажмите «Попробовать ещё раз».';
       // что уже лежит в корзине: количество в Е-доставке задаётся целиком, поэтому берём не меньше, чем есть
       const have = {};
       let cart = null;
@@ -168,7 +168,7 @@
     async addToCart(lines) {
       const H = { Accept: 'application/json', 'Content-Type': 'application/json' };
       const r0 = await fetch('/api/v1/carts/', { headers: H });
-      if (r0.status === 401 || r0.status === 403) throw new Error('Войдите в аккаунт Green (кнопка «Войти» вверху страницы) и нажмите «Добавить» ещё раз. Без входа Green хранит корзину только внутри своей страницы, и снаружи в неё не добавить.');
+      if (r0.status === 401 || r0.status === 403) throw new Error('Войдите в аккаунт Green (кнопка «Войти» вверху страницы) и нажмите «Попробовать ещё раз». Без входа Green хранит корзину только внутри своей страницы, и снаружи в неё не добавить.');
       if (!r0.ok) throw new Error('Green не отдал корзину (ошибка ' + r0.status + ').');
       const cart = await readJson(r0);
       if (!cart || !cart.id) throw new Error('Не удалось найти корзину Green. Обновите страницу и попробуйте снова.');
