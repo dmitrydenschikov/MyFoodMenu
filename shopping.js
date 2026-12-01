@@ -40,16 +40,25 @@
         <div><h2>${esc(st.label)}: заказ по ссылкам</h2><p>Сайт этого магазина не даёт положить список в корзину автоматически. Ищите продукты по ссылкам «найти» или скопируйте список. Автоматическая корзина есть у Е-доставки и Green.</p></div></div></section>`;
     }
     const ps = C.priceStatus();
-    return `<section class="cart-cta">
-      <div class="cc-head"><span class="store-logo" style="--c:${st.color};--ci:${st.ink || '#fff'}">${esc(st.letter)}</span>
-        <div><h2>Собрать корзину в ${esc(st.prep)}</h2>
-        <p>Помощник подберёт товары под ваш список (${toBuyCount} ${C.plural(toBuyCount, 'позиция', 'позиции', 'позиций')}) и положит их в корзину магазина. Заказ и оплату вы оформляете сами на сайте магазина.</p></div></div>
-      <ol class="cc-steps">
+    const ext = C.extVersion();
+    const steps = ext
+      ? `<div class="cc-ext">🧩 Расширение установлено — закладка не нужна</div>
+      <ol class="cc-steps two">
+        <li>Нажмите кнопку ниже — откроется ${esc(st.cartUrl ? 'корзина ' + st.gen : 'сайт ' + st.gen)}</li>
+        <li>Товары сами лягут в корзину, и вы увидите готовую корзину. Останется оформить заказ</li>
+      </ol>`
+      : `<ol class="cc-steps">
         <li>Один раз перетащите эту кнопку на панель закладок:<br>${C.bmButtonHtml()}<small class="bm-hint">Панели не видно? Ctrl+Shift+B (на Mac — ⌘+Shift+B)</small></li>
         <li>Нажмите кнопку ниже — откроется сайт ${esc(st.gen)}</li>
         <li>Там нажмите закладку «🧺 Меню на неделю» — товары сами лягут в корзину, и она откроется</li>
       </ol>
       ${C.bmPhoneHtml()}
+      <p class="cc-tip">💡 На компьютере можно без закладки: <a href="prices.html#ext">поставьте расширение для Chrome</a> — тогда хватит одной кнопки.</p>`;
+    return `<section class="cart-cta">
+      <div class="cc-head"><span class="store-logo" style="--c:${st.color};--ci:${st.ink || '#fff'}">${esc(st.letter)}</span>
+        <div><h2>Собрать корзину в ${esc(st.prep)}</h2>
+        <p>Помощник подберёт товары под ваш список (${toBuyCount} ${C.plural(toBuyCount, 'позиция', 'позиции', 'позиций')}) и положит их в корзину магазина. Заказ и оплату вы оформляете сами на сайте магазина.</p></div></div>
+      ${steps}
       <div class="cc-actions">
         <button class="btn btn-primary btn-lg" id="openStore">🛒 Открыть ${esc(st.acc)} и собрать корзину</button>
         <small>${esc(st.cartNote || '')}${ps.n ? '' : ' · цены пока примерные — помощник там же обновит их'}</small>
@@ -151,9 +160,11 @@
     const st = C.activeStore();
     // Открываем без noopener: так помощник на сайте магазина сможет сразу получить список с этой страницы.
     // Е-доставку — сразу на странице корзины: после добавления товаров вы увидите готовую корзину.
-    const w = window.open(st.cartUrl || st.home, '_blank');
+    // С расширением добавляем метку #wm-auto: расширение увидит её и само запустит помощника.
+    const ext = C.extVersion();
+    const w = window.open((st.cartUrl || st.home) + (ext ? '#wm-auto' : ''), '_blank');
     if (!w) { C.toast('Браузер не дал открыть новую вкладку — разрешите всплывающие окна'); return; }
-    C.toast(`Открыли ${st.acc}. Нажмите там закладку «🧺 Меню на неделю»`);
+    C.toast(ext ? `Открыли ${st.acc} — корзина соберётся сама` : `Открыли ${st.acc}. Нажмите там закладку «🧺 Меню на неделю»`);
   }
 
   $('#root').addEventListener('change', (e) => {

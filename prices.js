@@ -9,6 +9,24 @@
     C.updatePill(); // шапка нарисована до импорта — пересчитываем бюджет по новым ценам
   }
 
+  // Расширение для браузера: корзина собирается без закладки
+  function extHtml() {
+    const v = C.extVersion();
+    return `<section class="card ext-card" id="ext">
+      <h2 class="card-title">🧩 Расширение: корзина в один клик</h2>
+      ${v ? `<div class="alert ok">✅ Расширение установлено (версия ${esc(v)}). Кнопка «Собрать корзину» на странице <a href="shopping.html">«Покупки»</a> всё сделает сама, а значок расширения в панели браузера заменяет закладку.</div>`
+        : `<p class="hint">С расширением закладка не нужна: нажимаете «Собрать корзину» в «Покупках» — магазин открывается, товары сами ложатся в корзину и открывается корзина. Работает на компьютере в Chrome, Яндекс.Браузере и Edge. Ставится один раз, минуты за две.</p>`}
+      <ol class="ext-steps">
+        <li><a class="btn btn-sm btn-primary" href="weekmenu-extension.zip" download>⬇️ Скачать расширение</a> и распакуйте архив — получится папка <b>weekmenu-extension</b>.</li>
+        <li>Откройте страницу расширений: наберите в адресной строке <code>chrome://extensions</code><span class="muted"> (Яндекс.Браузер — <code>browser://extensions</code>, Edge — <code>edge://extensions</code>)</span>.</li>
+        <li>Включите <b>«Режим разработчика»</b> — переключатель в правом верхнем углу.</li>
+        <li>Нажмите <b>«Загрузить распакованное расширение»</b> и выберите папку <b>weekmenu-extension</b>.</li>
+        <li>Обновите эту страницу — здесь появится ✅.</li>
+      </ol>
+      <p class="hint">Расширение ничего не читает и не отправляет само: оно только запускает помощника «Меню на неделю» на сайтах Е-доставки и Green — того же, что и закладка. Если есть копия проекта (<code>git clone</code>), можно выбрать папку <code>MyFoodMenu/extension</code>, а после <code>git pull</code> нажать у расширения «↻».</p>
+    </section>`;
+  }
+
   function render() {
     const st = C.activeStore();
     const live = C.livePrices, manual = C.priceOverrides;
@@ -60,6 +78,8 @@
         ${missing.length ? `<div class="edo-missing">Для вашего списка покупок ещё нет цен ${esc(st.gen)}: ${missing.map((p) => `<a href="${esc(C.storeLink(st, p))}" target="_blank" rel="noopener">${esc(C.shortName(p))}</a>`).join(', ')}</div>` : ''}
       </section>
 
+      ${extHtml()}
+
       <div class="toolbar" style="margin-bottom:12px">${Object.keys(manual).length ? `<button class="btn btn-sm" id="resetManual">↺ Сбросить ручные правки (${Object.keys(manual).length})</button>` : ''}</div>
       <table class="price-table"><thead><tr><th>Продукт</th><th class="hide-m">Единица</th><th>Цена, р.</th><th>Источник</th></tr></thead><tbody>`;
     for (const [cat, label] of Object.entries(window.CATEGORIES)) {
@@ -109,6 +129,6 @@
   window.addEventListener('hashchange', () => { if (location.hash.startsWith('#import=')) location.reload(); });
   C.onExternalChange(() => { C.updatePill(); render(); });
   render();
-  if (location.hash === '#helper') { const h = $('#helper'); if (h) h.scrollIntoView({ block: 'start' }); }
+  if (location.hash === '#helper' || location.hash === '#ext') { const h = $(location.hash); if (h) h.scrollIntoView({ block: 'start' }); }
   if (importRes && !importRes.error && !importRes.legacy) C.toast(`Обновлено цен: ${importRes.updated.length}`);
 })();

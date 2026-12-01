@@ -628,6 +628,8 @@
 
   // Установка закладки: на компьютере кнопку перетаскивают на панель закладок,
   // на телефоне копируют код и сохраняют его как закладку
+  // Версия установленного расширения «Меню на неделю» (его скрипт ставит метку на страницу) или ''
+  const extVersion = () => document.documentElement.dataset.wmExt || '';
   const bmButtonHtml = () => `<a class="bm" href="${bookmarkletHref()}" data-bm title="Перетащите на панель закладок">🧺 Меню на неделю</a>`;
   const bmPhoneHtml = () => `<details class="bm-phone"><summary>📱 Как добавить закладку на телефоне</summary>
       <button type="button" class="btn btn-sm" data-bm-copy>📋 Скопировать код закладки</button>
@@ -800,7 +802,7 @@
     buildContext, makeItem, evaluate, optimize, slotOptions, isLiked,
     saveMenu, loadMenu, generateMenu, dayStats, weekStats, shopRows, totalGrams, buyInfo,
     fmtAmount, fmtBuy, fmtFactor, levelBadge, timeBadge, dishPic, kindClass,
-    storeLink, liveOf, storeByOrigin, importPrices, processImport, cartList, bookmarkletHref, storePickerHtml, priceStatus, bmButtonHtml, bmPhoneHtml,
+    storeLink, liveOf, storeByOrigin, importPrices, processImport, cartList, bookmarkletHref, storePickerHtml, priceStatus, bmButtonHtml, bmPhoneHtml, extVersion,
     renderChrome, updatePill, openModal, closeModal, toast, recipeDetailHtml, copyText, onExternalChange,
   };
 })();
