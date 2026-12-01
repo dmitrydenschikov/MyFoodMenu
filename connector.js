@@ -17,7 +17,7 @@
   if (!SCRIPT || !SCRIPT.src) { alert('Помощник «Меню на неделю»: не удалось определить адрес сайта меню.'); return; }
   const SITE = new URL('.', SCRIPT.src).href;            // https://…/MyFoodMenu/
   const SITE_ORIGIN = new URL(SITE).origin;
-  const VERSION = '2';
+  const VERSION = '3';
 
   const HOST = location.hostname.replace(/^www\./, '');
   const TEST = window.__wmTest || null; // только для локальной проверки сайта меню: { store, adapter }
@@ -66,7 +66,7 @@
   const errMsg = (d) => (d && (d.message || d.title || d.error || (Array.isArray(d.errors) && d.errors[0] && (d.errors[0].message || d.errors[0].title)))) || '';
 
   const EDOSTAVKA = {
-    label: 'Е-доставка', gen: 'Е-доставки',
+    label: 'Е-доставка', gen: 'Е-доставки', prep: 'Е-доставке',
     conc: 3,
     norm(o) {
       const q = o.quantityInfo || {}, pr = o.price || {};
@@ -129,7 +129,7 @@
   };
 
   const GREEN = {
-    label: 'Green', gen: 'Green',
+    label: 'Green', gen: 'Green', prep: 'Green',
     conc: 3,
     storeId() {
       const u = new URLSearchParams(location.search).get('storeId');
@@ -197,7 +197,7 @@
       // Green держит копию корзины в браузере и при загрузке страницы отправляет её на сервер.
       // Убираем эту копию, чтобы после обновления страницы сайт взял новую корзину с сервера.
       try { localStorage.removeItem('selected_prods'); } catch (e) { /* ничего */ }
-      return { added: lines.length - missing.length, missing, reload: true, cartLabel: 'Обновить страницу и открыть корзину' };
+      return { added: lines.length - missing.length, missing, reload: true, cartLabel: 'Обновить страницу →' };
     },
   };
 
@@ -269,6 +269,7 @@
     .msg.ok { background: #ebf8f0; color: #1d6a3c; }
     .msg.info { background: #f1f5ff; color: #23407a; }
     .actions { display: grid; gap: 8px; margin-top: 8px; }
+    .sum-line { font-size: 15px; margin: 2px 0 8px; }
     .foot { display: flex; justify-content: space-between; font-size: 12px; color: #7b897f; padding: 0 4px; }
     .foot a { color: inherit; }
     .pill { appearance: none; border: 0; cursor: pointer; font: 800 14px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #2e8b57; color: #fff; padding: 12px 16px; border-radius: 999px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
@@ -285,7 +286,8 @@
   const S = {
     min: false,
     loading: true, fatal: '',
-    cart: 'wait',            // wait | none | nomenu | loading | ready | adding | done | error
+    cart: 'wait',            // wait | none | nomenu | loading | auto | ready | adding | done | error
+    review: false, stay: false, autoLeft: 0,
     cartMsg: '', progress: [0, 0], rows: [], result: null,
     prices: { state: 'idle', progress: [0, 0], items: null, missing: [], sent: false, at: 0 },
   };
@@ -315,10 +317,26 @@
       const [d, t] = S.progress;
       h += `<p class="muted">Подбираю товары: ${d} из ${t || '…'}</p><div class="bar"><i style="width:${t ? d / t * 100 : 4}%"></i></div>`;
     }
+    const on = S.rows.filter((r) => r.on && r.sel >= 0);
+    const total = on.reduce((a, r) => a + r.options[r.sel].plan.cost, 0);
+    const miss = S.rows.filter((r) => !r.options.length);
+    const summary = `<div class="sum-line">🧺 Подобрали <b>${on.length} ${plural(on.length, 'товар', 'товара', 'товаров')}</b> на <b>${money(total)}</b></div>` +
+      (miss.length ? `<p class="muted">Не нашлось в ${esc(ADAPTER.prep || ADAPTER.label)}: ${miss.map((r) => esc(r.p.name)).join(', ')}.</p>` : '');
+    const res = S.result || {};
+    const doneMsg = `<div class="msg ok">✅ В корзину добавлено: ${res.added} ${plural(res.added || 0, 'товар', 'товара', 'товаров')}.${res.missing && res.missing.length ? ' Не добавились: ' + res.missing.map((l) => esc(l.p.name)).join(', ') + ' — возможно, их нет в наличии.' : ''}</div>`;
+    const goMsg = S.stay ? '' : `<p class="muted">${res.reload ? 'Сейчас страница обновится — корзина будет вверху справа.' : 'Открываем корзину…'}</p>`;
+    const doneActs = `<div class="actions"><button class="btn wide" data-a="opencart">${esc(res.cartLabel || 'Открыть корзину →')}</button>${S.stay ? '' : '<button class="btn ghost wide" data-a="stay">Остаться на этой странице</button>'}</div>`;
+    // быстрый путь: короткая сводка, отсчёт и сразу в корзину
+    if (!S.review && (st === 'auto' || st === 'adding' || st === 'done' || st === 'error')) {
+      h += summary;
+      if (st === 'auto') h += `<div class="msg info">Кладём в корзину через <b>${S.autoLeft}</b>…</div>
+        <div class="actions"><button class="btn wide" data-a="now">Положить сейчас</button><button class="btn ghost wide" data-a="review">Проверить список</button></div>`;
+      if (st === 'adding') h += `<div class="actions"><button class="btn wide" disabled>Кладём в корзину…</button></div>`;
+      if (st === 'error') h += `<div class="msg err">${esc(S.cartMsg)}</div><div class="actions"><button class="btn wide" data-a="add">Попробовать ещё раз</button><button class="btn ghost wide" data-a="review">Проверить список</button></div>`;
+      if (st === 'done') h += doneMsg + goMsg + doneActs;
+      return h + `</section>`;
+    }
     if (st === 'ready' || st === 'adding' || st === 'done' || st === 'error') {
-      const on = S.rows.filter((r) => r.on && r.sel >= 0);
-      const total = on.reduce((a, r) => a + r.options[r.sel].plan.cost, 0);
-      const miss = S.rows.filter((r) => !r.options.length);
       h += `<div class="rows">` + S.rows.map((r, i) => {
         const o = r.sel >= 0 ? r.options[r.sel] : null;
         return `<div class="row ${r.on && o ? '' : 'off'}">
@@ -336,11 +354,7 @@
         <p class="muted" style="margin-top:8px">Если товар уже лежит в корзине, его количество станет не меньше нужного — ничего не задвоится.</p>`;
       if (st === 'adding') h += `<div class="actions"><button class="btn wide" disabled>Добавляю…</button></div>`;
       if (st === 'error') h += `<div class="msg err">${esc(S.cartMsg)}</div><div class="actions"><button class="btn wide" data-a="add">Попробовать ещё раз</button></div>`;
-      if (st === 'done') {
-        const res = S.result || {};
-        h += `<div class="msg ok">✅ В корзину добавлено: ${res.added} ${plural(res.added, 'товар', 'товара', 'товаров')}.${res.missing && res.missing.length ? ' Не добавились: ' + res.missing.map((l) => esc(l.p.name)).join(', ') + ' — возможно, их нет в наличии.' : ''}</div>
-          <div class="actions"><button class="btn wide" data-a="opencart">${esc(res.cartLabel || 'Открыть корзину →')}</button></div>`;
-      }
+      if (st === 'done') h += doneMsg + goMsg + doneActs;
     }
     return h + `</section>`;
   }
@@ -403,16 +417,40 @@
     });
     const cats = Object.keys(NS.CATEGORIES || {});
     S.rows.sort((a, b) => (b.options.length > 0) - (a.options.length > 0) || cats.indexOf(a.p.cat) - cats.indexOf(b.p.cat));
-    S.cart = 'ready'; render();
+    S.review = false; S.stay = false;
+    if (S.rows.some((r) => r.on && r.sel >= 0)) startAuto(); else { S.cart = 'ready'; S.review = true; render(); }
+  }
+
+  // отсчёт перед тем, как положить товары: можно положить сразу или сначала проверить список
+  let autoTimer = null, goTimer = null;
+  function startAuto() {
+    S.cart = 'auto'; S.autoLeft = 3; render();
+    clearInterval(autoTimer);
+    autoTimer = setInterval(() => {
+      S.autoLeft -= 1;
+      if (S.autoLeft <= 0) { clearInterval(autoTimer); addToCart(); } else render();
+    }, 1000);
+  }
+  function review() { clearInterval(autoTimer); S.review = true; if (S.cart === 'auto' || S.cart === 'error') S.cart = 'ready'; render(); }
+
+  // в корзину магазина: на Е-доставке — страница корзины, на Green — обновлённая страница с корзиной в шапке
+  function goToCart() {
+    clearTimeout(goTimer);
+    const r = S.result || {};
+    const here = location.pathname.replace(/\/$/, '');
+    if (r.reload || (r.cartUrl && here === r.cartUrl.replace(/\/$/, ''))) location.reload();
+    else location.href = r.cartUrl || '/';
   }
 
   async function addToCart() {
+    clearInterval(autoTimer);
     const lines = S.rows.filter((r) => r.on && r.sel >= 0).map((r) => ({ p: r.p, it: r.options[r.sel].it, units: r.options[r.sel].plan.units }));
     if (!lines.length) return;
-    S.cart = 'adding'; render();
+    S.cart = 'adding'; S.stay = false; render();
     try { S.result = await ADAPTER.addToCart(lines); S.cart = 'done'; }
     catch (e) { S.cart = 'error'; S.cartMsg = (e && e.message) || String(e); }
     render();
+    if (S.cart === 'done') { clearTimeout(goTimer); goTimer = setTimeout(goToCart, 1800); }
   }
 
   let waitTimer = null;
@@ -460,7 +498,10 @@
     if (act === 'load') requestList();
     if (act === 'add') addToCart();
     if (act === 'prices') updatePrices();
-    if (act === 'opencart') { const r = S.result || {}; if (r.reload) location.reload(); else location.href = r.cartUrl || '/'; }
+    if (act === 'opencart') goToCart();
+    if (act === 'now') addToCart();
+    if (act === 'review') review();
+    if (act === 'stay') { clearTimeout(goTimer); S.stay = true; render(); }
   });
   shadow.addEventListener('change', (e) => {
     const t = e.target;
@@ -472,7 +513,7 @@
     if (e.data.type === 'list') {
       clearTimeout(waitTimer);
       if (S.loading) { S.pendingList = e.data.list || null; return; }
-      if (S.cart === 'loading' || S.cart === 'adding') return;
+      if (S.cart === 'loading' || S.cart === 'adding' || S.cart === 'auto') return;
       if (e.data.list && e.data.list.items && e.data.list.items.length) buildCart(e.data.list);
       else { S.cart = 'nomenu'; render(); }
     }
