@@ -2,7 +2,8 @@
   "manifest_version": 3,
   "name": "Меню на неделю — корзина в один клик",
   "short_name": "Меню на неделю",
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "minimum_chrome_version": "111",
   "description": "Кладёт список покупок с сайта «Меню на неделю» в корзину Е-доставки или Green и открывает корзину.",
   "icons": {
     "16": "icons/16.png",
@@ -29,12 +30,31 @@
         "https://green-dostavka.by/*",
         "https://www.green-dostavka.by/*"
       ],
-      "js": ["store.js"],
+      "js": [
+        "store-main.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://edostavka.by/*",
+        "https://www.edostavka.by/*",
+        "https://green-dostavka.by/*",
+        "https://www.green-dostavka.by/*"
+      ],
+      "js": [
+        "store.js"
+      ],
       "run_at": "document_start"
     },
     {
-      "matches": ["https://dmitrydenschikov.github.io/MyFoodMenu/*"],
-      "js": ["site.js"],
+      "matches": [
+        "https://dmitrydenschikov.github.io/MyFoodMenu/*"
+      ],
+      "js": [
+        "site.js"
+      ],
       "run_at": "document_start"
     }
   ]

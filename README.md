@@ -69,10 +69,10 @@ python3 -m http.server 8765
 
 Установка (один раз): `chrome://extensions` (Яндекс.Браузер — `browser://extensions`, Edge — `edge://extensions`) → «Режим разработчика» → «Загрузить распакованное расширение» → папка `extension` или распакованный архив. Пошагово — на странице «Магазин» сайта.
 
-Расширение не просит дополнительных разрешений и загружает только `connector.js` с сайта на GitHub Pages (адрес зашит в `extension/store.js`, из страницы не берётся). После правок в `extension/` пересоберите архив:
+Расширение не просит дополнительных разрешений и загружает только `connector.js` с сайта на GitHub Pages (адрес зашит в `extension/store-main.js`, из страницы не берётся). Помощник вставляется из контекста страницы (`"world": "MAIN"`, Chrome 111+): из изолированного мира расширения внешний скрипт заблокировала бы политика безопасности расширения. После правок в `extension/` пересоберите архив:
 
 ```bash
-cd extension && zip -r -X ../weekmenu-extension.zip manifest.json background.js store.js site.js icons
+cd extension && zip -r -X ../weekmenu-extension.zip manifest.json background.js store-main.js store.js site.js icons
 ```
 
 ## Похудение и тренировки — как всё связано

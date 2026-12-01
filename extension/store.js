@@ -1,24 +1,9 @@
-// Расширение «Меню на неделю» на сайте магазина (Е-доставка, Green).
-// Запускает того же помощника, что и закладка «🧺 Меню на неделю»:
-//  • само — если вкладку открыли кнопкой «Собрать корзину» на сайте меню (метка #wm-auto в адресе);
-//  • по нажатию на значок расширения.
-// Загружается только помощник с сайта меню на GitHub Pages — адрес зашит здесь и из страницы не берётся.
-(() => {
-  const SITE = 'https://dmitrydenschikov.github.io/MyFoodMenu/';
-  const auto = /(^#|&)wm-auto(&|$)/.test(location.hash);
-  if (auto) {
-    // убираем метку сразу, чтобы обновление страницы (например, после добавления в корзину) не запускало сборку снова
-    try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) { /* ничего */ }
+// Расширение «Меню на неделю» на сайте магазина — изолированная часть.
+// Принимает нажатие на значок расширения и передаёт его странице (store-main.js) событием weekmenu-run.
+// Сам скрипт помощника вставляет store-main.js: вставка отсюда блокировалась бы политикой безопасности расширения.
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg && msg.wm === 'run') {
+    window.dispatchEvent(new CustomEvent('weekmenu-run'));
+    reply({ ok: true });
   }
-  function inject() {
-    const s = document.createElement('script');
-    s.src = SITE + 'connector.js?v=' + Date.now();
-    s.addEventListener('load', () => s.remove());
-    (document.head || document.documentElement).appendChild(s);
-  }
-  const ready = (fn) => (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fn, { once: true }) : fn());
-  if (auto) ready(inject);
-  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-    if (msg && msg.wm === 'run') { ready(inject); reply({ ok: true }); }
-  });
-})();
+});
