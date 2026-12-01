@@ -462,7 +462,7 @@
 
   window.__wmConnector = {
     show() { S.min = false; if (!document.documentElement.contains(hostEl)) document.documentElement.appendChild(hostEl); render(); },
-    debug: { S, cache, NS, adapter: ADAPTER }, // для диагностики из консоли
+    debug: { S, cache, NS, adapter: ADAPTER, buildCart, addToCart }, // для диагностики из консоли
   };
   render();
 
