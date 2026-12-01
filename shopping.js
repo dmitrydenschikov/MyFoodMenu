@@ -3,7 +3,9 @@
   const C = window.Core;
   const { $, esc, money } = C;
 
-  // ---------- вкладку открыл помощник на сайте магазина: передаём ему список и закрываемся ----------
+  // ---------- вкладку открыл помощник на сайте магазина: передаём ему список ----------
+  // Вкладка остаётся открытой, пока собирается корзина: сюда помощник пришлёт цены магазина
+  // и, если корзина выйдет дороже бюджета, попросит подобрать меню дешевле. Потом закроется сама.
   if (location.hash.startsWith('#wm-send=')) {
     const params = new URLSearchParams(location.hash.slice(1));
     history.replaceState(null, '', location.pathname);
@@ -11,14 +13,15 @@
     const st = C.storeByOrigin(origin);
     let ok = false;
     if (st && st.id === params.get('wm-send') && window.opener) {
-      try { window.opener.postMessage({ wm: 1, type: 'list', list: C.cartList() }, origin); ok = true; } catch (e) { ok = false; }
+      C.trackHelperTab(window.opener, 'cart', st.id);
+      try { window.opener.postMessage(C.listMessage(st, 'cart'), origin); ok = true; } catch (e) { ok = false; }
     }
     document.body.innerHTML = `<main class="wrap"><div class="empty sent">
       <div class="big">${ok ? '✅' : '⚠️'}</div>
       <h2>${ok ? `Список покупок передан в ${esc(st.acc)}` : 'Не получилось передать список'}</h2>
-      <p>${ok ? 'Возвращайтесь во вкладку магазина — там уже подбираются товары. Эту вкладку можно закрыть.' : 'Откройте сайт магазина кнопкой «Собрать корзину» на странице покупок и нажмите закладку ещё раз.'}</p>
+      <p>${ok ? 'Возвращайтесь во вкладку магазина — там уже подбираются товары. Эту вкладку не закрывайте: через неё помощник сверяет цены с бюджетом. Она закроется сама, когда корзина будет готова.' : 'Откройте сайт магазина кнопкой «Собрать корзину» на странице покупок и нажмите закладку ещё раз.'}</p>
       <a class="btn btn-lg" href="shopping.html">К списку покупок</a></div></main>`;
-    if (ok) setTimeout(() => { try { window.close(); } catch (e) { /* вкладку закроет пользователь */ } }, 1200);
+    if (ok) C.onHelperDone(() => setTimeout(() => { try { window.close(); } catch (e) { /* вкладку закроет пользователь */ } }, 1500));
     return;
   }
 
@@ -45,12 +48,13 @@
       ? `<div class="cc-ext">🧩 Расширение установлено — закладка не нужна</div>
       <ol class="cc-steps two">
         <li>Нажмите кнопку ниже — откроется ${esc(st.cartUrl ? 'корзина ' + st.gen : 'сайт ' + st.gen)}</li>
-        <li>Товары сами лягут в корзину, и вы увидите готовую корзину. Останется оформить заказ</li>
-      </ol>`
+        <li>Помощник сверит цены ${esc(st.gen)} с бюджетом и сам положит товары в корзину. Если выйдет дороже бюджета — сначала предложит подобрать меню дешевле</li>
+      </ol>
+      ${C.extOutdated() ? `<p class="cc-tip">🧩 Есть новая версия расширения — <a href="prices.html#ext">обновите его</a>: помощник будет надёжнее запускаться сам.</p>` : ''}`
       : `<ol class="cc-steps">
         <li>Один раз перетащите эту кнопку на панель закладок:<br>${C.bmButtonHtml()}<small class="bm-hint">Панели не видно? Ctrl+Shift+B (на Mac — ⌘+Shift+B)</small></li>
         <li>Нажмите кнопку ниже — откроется сайт ${esc(st.gen)}</li>
-        <li>Там нажмите закладку «🧺 Меню на неделю» — товары сами лягут в корзину, и она откроется</li>
+        <li>Там нажмите закладку «🧺 Меню на неделю» — помощник сверит цены с бюджетом, положит товары в корзину и откроет её</li>
       </ol>
       ${C.bmPhoneHtml()}
       <p class="cc-tip">💡 На компьютере можно без закладки: <a href="prices.html#ext">поставьте расширение для Chrome</a> — тогда хватит одной кнопки.</p>`;
@@ -61,7 +65,7 @@
       ${steps}
       <div class="cc-actions">
         <button class="btn btn-primary btn-lg" id="openStore">🛒 Открыть ${esc(st.acc)} и собрать корзину</button>
-        <small>${esc(st.cartNote || '')}${ps.n ? '' : ' · цены пока примерные — помощник там же обновит их'}</small>
+        <small>${esc(st.cartNote || '')}${ps.n ? '' : ' · цены пока примерные — помощник сначала узнает настоящие'}</small>
       </div>
     </section>`;
   }
@@ -99,6 +103,7 @@
         <span class="muted">${money(doneSum)} из ${money(ev.cost)}</span>
       </div>
       <div class="shop-total"><span>Итого к покупке</span><span style="color:${ev.cost > ctx.s.budget ? 'var(--danger)' : 'var(--primary)'}">${money(ev.cost)} <small class="muted">/ ${money(ctx.s.budget)}</small></span></div>
+      ${C.activeStore().live && !ps.n ? `<div class="alert warn no-print">Сумма посчитана по примерным ценам и развесу по 100 г. В ${esc(C.activeStore().prep)} мясо, овощи и фрукты продаются лотками, пакетами и штуками, поэтому настоящая корзина может выйти заметно дороже. Перед корзиной помощник сам узнает цены магазина и, если не уложится в бюджет, предложит подобрать меню дешевле. <a href="prices.html#helper">Обновить цены сейчас</a></div>` : ''}
       <div class="shop-cols">`;
 
     for (const [cat, label] of Object.entries(window.CATEGORIES)) {
@@ -162,9 +167,9 @@
     // Е-доставку — сразу на странице корзины: после добавления товаров вы увидите готовую корзину.
     // С расширением добавляем метку #wm-auto: расширение увидит её и само запустит помощника.
     const ext = C.extVersion();
-    const w = window.open((st.cartUrl || st.home) + (ext ? '#wm-auto' : ''), '_blank');
+    const w = C.openHelperTab(st, 'cart');
     if (!w) { C.toast('Браузер не дал открыть новую вкладку — разрешите всплывающие окна'); return; }
-    C.toast(ext ? `Открыли ${st.acc} — корзина соберётся сама` : `Открыли ${st.acc}. Нажмите там закладку «🧺 Меню на неделю»`);
+    C.toast(ext ? `Открыли ${st.acc} — помощник запустится сам. Если панели нет 10 секунд — нажмите значок расширения` : `Открыли ${st.acc}. Нажмите там закладку «🧺 Меню на неделю»`);
   }
 
   $('#root').addEventListener('change', (e) => {

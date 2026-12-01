@@ -630,6 +630,10 @@
   // на телефоне копируют код и сохраняют его как закладку
   // Версия установленного расширения «Меню на неделю» (его скрипт ставит метку на страницу) или ''
   const extVersion = () => document.documentElement.dataset.wmExt || '';
+  // последняя версия расширения (папка extension/): старым показываем, что стоит обновить
+  const EXT_LATEST = '1.2.0';
+  const verNum = (v) => String(v || '').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const extOutdated = () => !!extVersion() && verNum(extVersion()) < verNum(EXT_LATEST);
   const bmButtonHtml = () => `<a class="bm" href="${bookmarkletHref()}" data-bm title="Перетащите на панель закладок">🧺 Меню на неделю</a>`;
   const bmPhoneHtml = () => `<details class="bm-phone"><summary>📱 Как добавить закладку на телефоне</summary>
       <button type="button" class="btn btn-sm" data-bm-copy>📋 Скопировать код закладки</button>
@@ -642,22 +646,59 @@
     if (e.target.closest('[data-bm-copy]')) copyText(bookmarkletHref()).then((ok) => toast(ok ? 'Код скопирован — сохраните его как закладку' : 'Не удалось скопировать'));
   });
 
-  // Сообщения от помощника на вкладке магазина
+  // ---------- помощник на вкладке магазина ----------
+  // Вкладки магазина, открытые кнопками сайта, и что пользователь хотел там сделать:
+  // 'cart' — собрать корзину («Покупки»), 'prices' — обновить цены («Магазин»).
+  // Помощник спрашивает об этом (hello) и делает это сам один раз; дальше — только по кнопкам в его панели.
+  const helperJobs = new Map();
+  const helperDoneCbs = [];
+  function trackHelperTab(w, mode, storeId) { if (w) helperJobs.set(w, { mode, store: storeId, done: false }); }
+  function openHelperTab(st, mode) {
+    const base = mode === 'cart' ? (st.cartUrl || st.home) : st.home;
+    // метка #wm-auto — для расширения: увидев её, оно само запустит помощника
+    const w = window.open(base + (extVersion() ? '#wm-auto' : ''), '_blank'); // без noopener: помощнику нужна связь с этой вкладкой
+    trackHelperTab(w, mode, st.id);
+    return w;
+  }
+  // Насколько полны и свежи цены магазина на сайте: по ним помощник решает, обновить ли их перед корзиной
+  function pricesInfo(storeId) {
+    const live = liveFor(storeId);
+    const ids = Object.keys(live).filter((k) => P[k]);
+    return { n: ids.length, total: Object.keys(window.MATCH_RULES || {}).length, at: Math.max(0, ...ids.map((k) => live[k].at || 0)) };
+  }
+  const listMessage = (st, mode, extra) => Object.assign({ wm: 1, type: 'list', list: cartList(), mode, prices: pricesInfo(st.id) }, extra || {});
+
   const externalCbs = [];
   window.addEventListener('message', (e) => {
     const st = storeByOrigin(e.origin);
     const d = e.data;
     if (!st || !d || d.wm !== 1) return;
-    if (d.type === 'hello') {
-      try { e.source.postMessage({ wm: 1, type: 'list', list: cartList() }, e.origin); } catch (x) { /* вкладка закрыта */ }
-    }
+    const job = helperJobs.get(e.source);
+    const reply = (msg) => { try { e.source.postMessage(msg, e.origin); } catch (x) { /* вкладка закрыта */ } };
+    if (d.type === 'hello') reply(listMessage(st, job && !job.done && job.store === st.id ? job.mode : 'idle'));
     if (d.type === 'prices' && d.store === st.id) {
       let res;
       try { res = importPrices(st.id, d.items, d.at); } catch (x) { return; }
-      try { e.source.postMessage({ wm: 1, type: 'prices-ok', updated: res.updated.length }, e.origin); } catch (x) { /* ничего */ }
+      if (job && job.mode === 'prices') job.done = true;
+      reply({ wm: 1, type: 'prices-ok', updated: res.updated.length });
       externalCbs.forEach((cb) => cb(LS.live));
       updatePill();
       toast(`Цены ${st.gen} обновлены: ${res.updated.length} ${plural(res.updated.length, 'продукт', 'продукта', 'продуктов')}`);
+    }
+    // помощник насчитал корзину дороже бюджета, и пользователь попросил подобрать меню дешевле
+    if (d.type === 'replan' && d.store === st.id) {
+      if (st.id !== curStore) setActiveStore(st.id);
+      const r = generateMenu(loadSettings());
+      if (r.error) { reply({ wm: 1, type: 'replan-fail', msg: r.error }); return; }
+      externalCbs.forEach((cb) => cb(LS.menu));
+      updatePill();
+      toast(`Меню пересобрано под цены ${st.gen}`);
+      reply(listMessage(st, 'cart', { replanned: true }));
+    }
+    if (d.type === 'cart-done' && d.store === st.id) {
+      if (job) job.done = true;
+      toast(`✅ Корзина ${st.gen} собрана`);
+      helperDoneCbs.forEach((cb) => cb(st));
     }
   });
 
@@ -802,7 +843,8 @@
     buildContext, makeItem, evaluate, optimize, slotOptions, isLiked,
     saveMenu, loadMenu, generateMenu, dayStats, weekStats, shopRows, totalGrams, buyInfo,
     fmtAmount, fmtBuy, fmtFactor, levelBadge, timeBadge, dishPic, kindClass,
-    storeLink, liveOf, storeByOrigin, importPrices, processImport, cartList, bookmarkletHref, storePickerHtml, priceStatus, bmButtonHtml, bmPhoneHtml, extVersion,
+    storeLink, liveOf, storeByOrigin, importPrices, processImport, cartList, bookmarkletHref, storePickerHtml, priceStatus, bmButtonHtml, bmPhoneHtml, extVersion, EXT_LATEST, extOutdated,
+    openHelperTab, trackHelperTab, listMessage, onHelperDone: (cb) => helperDoneCbs.push(cb),
     renderChrome, updatePill, openModal, closeModal, toast, recipeDetailHtml, copyText, onExternalChange,
   };
 })();
