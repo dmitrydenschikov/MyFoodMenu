@@ -84,6 +84,50 @@
   }
 
   // ---------- режим дня ----------
+  // Сутки кругом: 0:00 сверху, по часовой. Сон и зал — дуги, приёмы пищи — точки,
+  // «не едим» — серая дуга от последнего приёма до сна. В центре — окно еды.
+  function ringSvg(sch) {
+    const T = C.fmtTime;
+    const cx = 100, cy = 100, R = 76;
+    const pt = (m, r = R) => { const a = ((m % 1440) / 1440) * 2 * Math.PI - Math.PI / 2; return [(cx + r * Math.cos(a)).toFixed(2), (cy + r * Math.sin(a)).toFixed(2)]; };
+    // дуга от from до to по часовой; концы чуть укорочены — между соседними дугами остаётся зазор
+    const arc = (from, to, cls, label) => {
+      let span = to - from; while (span <= 0) span += 1440;
+      const a = from + 4, b = from + span - 4;
+      if (b - a < 6) return '';
+      const [x1, y1] = pt(a), [x2, y2] = pt(b);
+      return `<path class="${cls}" d="M${x1} ${y1} A${R} ${R} 0 ${b - a > 720 ? 1 : 0} 1 ${x2} ${y2}"><title>${label}</title></path>`;
+    };
+    const meals = [[sch.meals.b, 'Завтрак'], [sch.meals.l, 'Обед'], [sch.meals.s, 'Перекус'], [sch.meals.d, 'Ужин']];
+    if (sch.pre != null) meals.push([sch.pre, 'Перекус до зала']);
+    meals.sort((a, b) => a[0] - b[0]);
+    const first = meals[0][0], last = meals[meals.length - 1][0];
+    const win = last - first;
+    const winTxt = `${Math.floor(win / 60)} ч${win % 60 >= 5 ? ' ' + Math.round(win % 60 / 5) * 5 + ' мин' : ''}`;
+    // «не едим» — как в списке: с последнего приёма по режиму (за 3 часа до сна), а после позднего ужина — через полчаса после него
+    const stopFrom = sch.lateDinner ? last + 30 : Math.max(sch.last, last + 30);
+    const ticks = [0, 6, 12, 18].map((h) => {
+      const [x1, y1] = pt(h * 60, R - 11), [x2, y2] = pt(h * 60, R - 16), [tx, ty] = pt(h * 60, R - 26);
+      return `<line class="rg-tick" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><text class="rg-hour" x="${tx}" y="${ty}" dy="0.35em">${h}</text>`;
+    }).join('');
+    const label = `Сон ${T(sch.sleep)}–${T(sch.wake)}; еда ${meals.map((m) => `${m[1].toLowerCase()} в ${T(m[0])}`).join(', ')}` +
+      (sch.train ? `; зал ${T(sch.train.at)}–${T(sch.train.end)}` : '') + (sch.sleep > stopFrom ? `; после ${T(stopFrom)} не едим` : '');
+    return `<figure class="ring">
+      <svg viewBox="0 0 200 200" role="img" aria-label="${esc(label)}">
+        <circle class="rg-track" cx="${cx}" cy="${cy}" r="${R}"/>
+        ${arc(sch.sleep, sch.wake, 'rg-sleep', `Сон ${T(sch.sleep)}–${T(sch.wake)}`)}
+        ${sch.sleep - stopFrom >= 20 ? arc(stopFrom, sch.sleep, 'rg-stop', `Не едим ${T(stopFrom)}–${T(sch.sleep)}`) : ''}
+        ${sch.train ? arc(sch.train.at, sch.train.end, 'rg-train', `Тренировка ${T(sch.train.at)}–${T(sch.train.end)}`) : ''}
+        ${ticks}
+        ${meals.map(([m, n]) => { const [x, y] = pt(m); return `<circle class="rg-meal" cx="${x}" cy="${y}" r="6"><title>${n} ${T(m)}</title></circle>`; }).join('')}
+        <text class="rg-big${winTxt.length > 5 ? ' long' : ''}" x="100" y="94">${winTxt}</text>
+        <text class="rg-sub" x="100" y="112">окно еды</text>
+        <text class="rg-sub" x="100" y="126">${T(first)}–${T(last)}</text>
+      </svg>
+      <figcaption class="ring-legend"><span><i class="rg-k-sleep"></i>сон</span><span><i class="rg-k-meal"></i>еда</span>${sch.train ? '<span><i class="rg-k-train"></i>зал</span>' : ''}<span><i class="rg-k-stop"></i>не едим</span></figcaption>
+    </figure>`;
+  }
+
   function timeline(sch, title, sub) {
     const T = C.fmtTime;
     const it = [];
@@ -98,6 +142,7 @@
     it.push([sch.sleep, '😴', 'Сон', '7–8 часов — меньше тяги к сладкому']);
     it.sort((a, b) => a[0] - b[0]);
     return `<div class="tl"><div class="tl-h"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>
+      ${ringSvg(sch)}
       <ol>${it.map(([m, ic, name, note, cls]) => `<li class="${cls || ''}"><time>${T(m)}</time><span class="ic">${ic}</span><div><b>${esc(name)}</b><small>${esc(note)}</small></div></li>`).join('')}</ol></div>`;
   }
   function scheduleHtml(s, t) {

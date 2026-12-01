@@ -119,6 +119,81 @@
     </article>`;
   }
 
+  // ---------- карта мышц: силуэт спереди и сзади ----------
+  // Названия мышц из exercises.js → области на силуэте
+  const MUSCLE_REGIONS = {
+    'квадрицепсы': ['quads'], 'ягодицы': ['glutes'], 'задняя поверхность бедра': ['hams'], 'икроножные': ['calves'],
+    'ноги': ['quads', 'hams', 'glutes', 'calves'],
+    'мышцы кора': ['abs'], 'пресс': ['abs'], 'прямая мышца живота': ['abs'], 'нижняя часть пресса': ['abs'],
+    'разгибатели спины': ['lowback'], 'широчайшие': ['lats'], 'середина спины': ['midback'], 'верх спины': ['traps'], 'осанка': ['traps'],
+    'грудные': ['chest'], 'верх груди': ['chest'], 'передние дельты': ['delts'], 'плечи (дельты)': ['delts', 'rdelts'], 'задние дельты': ['rdelts'],
+    'бицепс': ['biceps'], 'трицепс': ['triceps'],
+  };
+  const NOT_MUSCLE = new Set(['кардио', 'осанка']);
+  // для подписи: близкие названия — одним словом
+  const SHOW_AS = { 'нижняя часть пресса': 'пресс', 'прямая мышца живота': 'пресс', 'мышцы кора': 'пресс', 'верх груди': 'грудные', 'плечи (дельты)': 'плечи', 'передние дельты': 'плечи' };
+  // Силуэт 100×210: [область или '' для нейтральной части, фигура]. Правая половина — зеркало левой.
+  const mirror = (shape) => shape.replace(/\{(-?[\d.]+)\}/g, (m, x) => String(100 - +x)).replace(/rotate\((-?[\d.]+) /, (m, a) => `rotate(${-a} `);
+  const sym = (shape) => [shape.replace(/\{(-?[\d.]+)\}/g, '$1'), mirror(shape)];
+  const BODY_BASE = [
+    '<circle cx="50" cy="15" r="10"/>', '<rect x="45.5" y="23" width="9" height="9" rx="3"/>',
+    '<path d="M31 33 Q50 28 69 33 L71 46 Q69 74 64 102 L66 115 L34 115 L36 102 Q31 74 29 46 Z"/>',
+    ...sym('<rect x="{16}" y="74" width="9" height="30" rx="4.5" transform="rotate(8 {20.5} 89)"/>'),
+    ...sym('<circle cx="{17.5}" cy="109" r="4.2"/>'),
+    ...sym('<rect x="{38}" y="160" width="10" height="40" rx="5"/>'),
+    ...sym('<ellipse cx="{42.5}" cy="203" rx="6" ry="3.2"/>'),
+  ];
+  const fixRect = (s) => s.replace(/<rect x="(-?[\d.]+)" y="([\d.]+)" width="([\d.]+)"/, (m, x, y, w) => (+x > 50 ? `<rect x="${+x - +w}" y="${y}" width="${w}"` : m));
+  const BODY = {
+    front: [
+      ...sym('<ellipse cx="{30}" cy="40" rx="7.5" ry="7"/>').map((s) => ['delts', s]),
+      ['chest', '<path d="M49 36 L38 36 Q33 39 34 47 Q36 55 44 55.5 Q49 55 49 51 Z"/>'],
+      ['chest', '<path d="M51 36 L62 36 Q67 39 66 47 Q64 55 56 55.5 Q51 55 51 51 Z"/>'],
+      ['abs', '<rect x="42.5" y="58" width="15" height="40" rx="6"/>'],
+      ['', '<path class="mm-line" d="M43 68.5h14M43 78.5h14M43 88.5h14M50 59v38"/>'],
+      ...sym('<rect x="{21}" y="45" width="10" height="28" rx="5" transform="rotate(8 {26} 59)"/>').map((s) => ['biceps', fixRect(s)]),
+      ...sym('<rect x="{36}" y="114" width="13" height="46" rx="6.5" transform="rotate(3 {42.5} 137)"/>').map((s) => ['quads', fixRect(s)]),
+    ],
+    back: [
+      ['traps', '<path d="M44 27 L56 27 L68 35 Q60 42 50 50 Q40 42 32 35 Z"/>'],
+      ...sym('<ellipse cx="{30}" cy="40" rx="7.5" ry="7"/>').map((s) => ['rdelts', s]),
+      ['lats', '<path d="M34 45 Q36 64 44 82 L47 75 L46 52 Z"/>'], ['lats', '<path d="M66 45 Q64 64 56 82 L53 75 L54 52 Z"/>'],
+      ['midback', '<path d="M46.5 51 L53.5 51 L53.5 68 L46.5 68 Z"/>'],
+      ['lowback', '<rect x="44.5" y="72" width="4.5" height="27" rx="2.2"/>'], ['lowback', '<rect x="51" y="72" width="4.5" height="27" rx="2.2"/>'],
+      ...sym('<rect x="{21}" y="45" width="10" height="28" rx="5" transform="rotate(8 {26} 59)"/>').map((s) => ['triceps', fixRect(s)]),
+      ...sym('<ellipse cx="{43}" cy="112" rx="8" ry="9"/>').map((s) => ['glutes', s]),
+      ...sym('<rect x="{36}" y="122" width="13" height="38" rx="6.5" transform="rotate(3 {42.5} 141)"/>').map((s) => ['hams', fixRect(s)]),
+      ...sym('<ellipse cx="{43}" cy="176" rx="5.6" ry="12"/>').map((s) => ['calves', s]),
+    ],
+  };
+  function bodySvg(view, hi) {
+    const parts = BODY[view].map(([r, s]) => (r ? s.replace(/^<(\w+)/, `<$1 class="mm-m${hi[r] === 1 ? ' on1' : hi[r] === 2 ? ' on2' : ''}"`) : s)).join('');
+    return `<figure class="mm-fig"><svg viewBox="0 0 100 210" aria-hidden="true"><g class="mm-b">${BODY_BASE.map(fixRect).join('')}</g>${parts}</svg>
+      <figcaption>${view === 'front' ? 'спереди' : 'сзади'}</figcaption></figure>`;
+  }
+  // Основные мышцы — первая в списке у каждого упражнения основной части; остальные и пресс — «помогают»
+  function muscleMapHtml(S) {
+    const hi = {}, main = [], help = [];
+    const add = (name, lvl) => {
+      (MUSCLE_REGIONS[name] || []).forEach((r) => { if (!hi[r] || lvl < hi[r]) hi[r] = lvl; });
+      if (NOT_MUSCLE.has(name)) return;
+      name = SHOW_AS[name] || name;
+      if (lvl === 1 && !main.includes(name)) { main.push(name); const k = help.indexOf(name); if (k >= 0) help.splice(k, 1); }
+      if (lvl === 2 && !main.includes(name) && !help.includes(name)) help.push(name);
+    };
+    S.ex.forEach((id) => { const m = (X.byId[id] || {}).muscles || []; m.forEach((n, k) => add(n, k === 0 ? 1 : 2)); });
+    S.core.forEach((id) => ((X.byId[id] || {}).muscles || []).forEach((n) => add(n, 2)));
+    if (!main.length && !help.length) return '';
+    return `<div class="mm" aria-label="Работают сегодня: ${esc(main.concat(help).join(', '))}">
+      <div class="mm-figs">${bodySvg('front', hi)}${bodySvg('back', hi)}</div>
+      <div class="mm-text">
+        <b>Сегодня работают</b>
+        ${main.length ? `<div class="mm-row"><span class="mm-lbl"><i class="mm-k on1"></i>основные</span>${main.map((n) => `<span class="mm-pill on1">${esc(n)}</span>`).join('')}</div>` : ''}
+        ${help.length ? `<div class="mm-row"><span class="mm-lbl"><i class="mm-k on2"></i>помогают</span>${help.map((n) => `<span class="mm-pill on2">${esc(n)}</span>`).join('')}</div>` : ''}
+      </div>
+    </div>`;
+  }
+
   function hrZone(age) {
     const max = Math.round(208 - 0.7 * age);
     return [Math.round(max * 0.6), Math.round(max * 0.7), max];
@@ -149,6 +224,7 @@
         <div><div class="eyebrow">${C.DAYS[sel]} · ${C.fmtTime(S.start)}–${C.fmtTime(S.end)}</div><h2>${S.tpl.icon} ${esc(S.tpl.title)}</h2></div>
         <div class="dp-kcal"><b>≈ ${S.kcal.gross}</b><small>ккал за тренировку</small></div>
       </div>
+      ${muscleMapHtml(S)}
       <div class="dp-step warm"><span>🔥</span><div><b>Разминка · ${p.warm} мин</b><small>Дорожка или эллипс в спокойном темпе, затем вращения в плечах, тазе, коленях.</small></div></div>
       ${S.ex.length ? `<h3 class="dp-h">Основная часть · ${S.ex.length} ${C.plural(S.ex.length, 'упражнение', 'упражнения', 'упражнений')}</h3>
       <div class="ex-grid">${S.ex.map((id, i) => exCard(id, i, sel, t.level)).join('')}</div>` : ''}

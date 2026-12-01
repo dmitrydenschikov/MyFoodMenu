@@ -26,6 +26,18 @@
   --k-soup: #fde4d0; --k-porridge: #f5ead2; --k-chicken: #fff0c7; --k-meat: #fadcd9; --k-fish: #d8ebf7;
   --k-veg: #dcf0dc; --k-potato: #efe4d2; --k-pasta: #fbefc9; --k-dairy: #e4effa; --k-eggs: #fff4cc;
   --k-bakery: #f3e3cf; --k-salad: #dff2e1; --k-other: #ececec;
+  /* тарелка на плитке блюда */
+  --plate: rgba(255,255,255,.78); --plate-rim: rgba(255,255,255,.95); --pic-hi: 34%;
+  /* приёмы пищи: завтрак, обед, ужин, перекус */
+  --meal-b: #eda100; --meal-l: #1baf7a; --meal-d: #6250d6; --meal-s: #e87ba4;
+  /* отделы магазина — порядок в полосе «куда уходят деньги» проверен на различимость (в т. ч. при дальтонизме):
+     овощи, молочное, мясо, хлеб, крупы; «прочее» — нейтральный серый */
+  --cat-veg: #008300; --cat-dairy: #2a78d6; --cat-meat: #e34948; --cat-bakery: #6250d6; --cat-grain: #eda100; --cat-other: #a3a9a5;
+  --cat-on-grain: #0b0b0b;
+  /* круг дня: сон, зал, еда (проверены попарно), дорожка и «не едим» */
+  --ring-sleep: #2a78d6; --ring-train: #eb6834; --ring-meal: #1baf7a; --ring-track: rgba(28,35,33,.09); --ring-stop: rgba(28,35,33,.30);
+  /* силуэт с мышцами */
+  --mm-base: #e8e6de; --mm-idle: #d4d1c6;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -36,6 +48,12 @@
     --k-soup: #3d2a1d; --k-porridge: #383122; --k-chicken: #3a3420; --k-meat: #3c2423; --k-fish: #1f3240;
     --k-veg: #213622; --k-potato: #352d22; --k-pasta: #3a3320; --k-dairy: #22303e; --k-eggs: #3a3520;
     --k-bakery: #372c20; --k-salad: #20372a; --k-other: #2a2a2a;
+    --plate: rgba(255,255,255,.07); --plate-rim: rgba(255,255,255,.12); --pic-hi: 10%;
+    --meal-b: #c98500; --meal-l: #199e70; --meal-d: #9085e9; --meal-s: #d55181;
+    --cat-veg: #0ca30c; --cat-dairy: #3987e5; --cat-meat: #e66767; --cat-bakery: #9085e9; --cat-grain: #c98500; --cat-other: #5e6661;
+    --cat-on-grain: #ffffff;
+    --ring-sleep: #3987e5; --ring-train: #d95926; --ring-meal: #199e70; --ring-track: rgba(255,255,255,.08); --ring-stop: rgba(255,255,255,.26);
+    --mm-base: #2a302c; --mm-idle: #3c443f;
   }
 }
 
@@ -233,14 +251,21 @@ h1, h2, h3 { line-height: 1.2; letter-spacing: -.01em; }
 .badge.lvl-3 { color: var(--danger); background: var(--danger-soft); }
 .badge.like { background: var(--accent-soft); color: var(--accent); }
 
-.pic { display: inline-grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 14px; font-size: 26px; background: var(--k-other); }
-.pic.sm { width: 40px; height: 40px; font-size: 21px; border-radius: 12px; }
-.pic.lg { width: 100%; height: 120px; font-size: 56px; border-radius: 16px; }
-.pic.xl { width: 84px; height: 84px; font-size: 46px; border-radius: 22px; }
-.k-soup { background: var(--k-soup); } .k-porridge { background: var(--k-porridge); } .k-chicken { background: var(--k-chicken); }
-.k-meat { background: var(--k-meat); } .k-fish { background: var(--k-fish); } .k-veg { background: var(--k-veg); }
-.k-potato { background: var(--k-potato); } .k-pasta { background: var(--k-pasta); } .k-dairy { background: var(--k-dairy); }
-.k-eggs { background: var(--k-eggs); } .k-bakery { background: var(--k-bakery); } .k-salad { background: var(--k-salad); }
+/* картинка блюда: цветная плитка по типу блюда, на ней тарелка с блюдом */
+.pic { --k: var(--k-other); position: relative; display: inline-grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 16px; font-size: 28px;
+  background: radial-gradient(130% 130% at 22% 12%, color-mix(in srgb, #fff var(--pic-hi), var(--k)) 0%, var(--k) 52%, color-mix(in srgb, #000 7%, var(--k)) 100%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent); overflow: hidden; }
+.pic::before { content: ''; position: absolute; inset: 0; margin: auto; width: 70%; height: 70%; border-radius: 50%; background: var(--plate);
+  box-shadow: 0 3px 8px rgba(0,0,0,.12), inset 0 0 0 2.5px var(--plate-rim), inset 0 0 0 5px color-mix(in srgb, var(--k) 30%, transparent); }
+.pic > i { position: relative; font-style: normal; line-height: 1; filter: drop-shadow(0 2px 2px rgba(0,0,0,.2)); }
+.pic.sm { width: 44px; height: 44px; font-size: 21px; border-radius: 13px; }
+.pic.lg { width: 100%; height: 124px; font-size: 54px; border-radius: 16px; }
+.pic.lg::before { width: 98px; height: 98px; }
+.pic.xl { width: 88px; height: 88px; font-size: 44px; border-radius: 24px; }
+.k-soup { --k: var(--k-soup); } .k-porridge { --k: var(--k-porridge); } .k-chicken { --k: var(--k-chicken); }
+.k-meat { --k: var(--k-meat); } .k-fish { --k: var(--k-fish); } .k-veg { --k: var(--k-veg); }
+.k-potato { --k: var(--k-potato); } .k-pasta { --k: var(--k-pasta); } .k-dairy { --k: var(--k-dairy); }
+.k-eggs { --k: var(--k-eggs); } .k-bakery { --k: var(--k-bakery); } .k-salad { --k: var(--k-salad); }
 
 /* ---------- меню ---------- */
 .day-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 14px; scrollbar-width: none; }
@@ -669,3 +694,117 @@ a.bm { display: inline-block; margin-top: 6px; background: var(--primary); color
 .ext-steps { margin: 12px 0; padding-left: 20px; display: grid; gap: 10px; font-size: 14px; }
 .ext-steps .btn { margin-right: 6px; }
 .ext-card code, .cart-cta code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: var(--surface-2); border-radius: 6px; padding: 2px 6px; }
+
+/* ============================================================
+   Наглядность: приёмы пищи, «Сегодня», куда уходят деньги, круг дня, карта мышц
+   ============================================================ */
+/* приём пищи — цветная полоска слева (завтрак, обед, ужин, перекус) */
+.m-b { --meal: var(--meal-b); } .m-l { --meal: var(--meal-l); } .m-d { --meal: var(--meal-d); } .m-s { --meal: var(--meal-s); }
+.meal { position: relative; transition: background .15s; }
+.meal::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--meal, transparent); }
+.meal:hover { background: color-mix(in srgb, var(--meal, var(--primary)) 6%, transparent); }
+
+/* «Сегодня» на странице меню */
+.today-card { background: linear-gradient(120deg, color-mix(in srgb, var(--primary) 13%, var(--surface)) 0%, var(--surface) 60%);
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--line)); border-radius: var(--r); padding: 14px 16px 16px; margin-bottom: 14px; }
+.today-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.today-h b { font-size: 19px; }
+.today-train { font-size: 13px; font-weight: 800; color: var(--accent); background: var(--accent-soft); padding: 6px 12px; border-radius: 999px; text-decoration: none; white-space: nowrap; }
+.today-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.td-meal { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; padding: 8px 12px 8px 12px; border-radius: 14px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; overflow: hidden; transition: border-color .15s, transform .15s, box-shadow .15s; }
+.td-meal::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--meal); }
+.td-meal:hover { border-color: var(--meal); transform: translateY(-1px); }
+.td-meal.next { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), 0 6px 18px color-mix(in srgb, var(--primary) 16%, transparent); }
+.td-meal.past { opacity: .55; }
+.td-t { min-width: 0; }
+.td-t small { display: block; font-size: 12px; color: var(--muted); font-weight: 700; }
+.td-t small em { font-style: normal; color: var(--primary); }
+.td-t b { font-size: 14px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.today-note { margin: 10px 0 0; font-size: 13.5px; color: var(--muted); }
+.day.today { border-color: color-mix(in srgb, var(--primary) 70%, var(--line)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 70%, transparent); }
+.day-head .we.now { color: var(--primary); background: var(--primary-soft); }
+.day-chips button.today::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); margin-left: 6px; vertical-align: 2px; }
+.day-chips button.active.today::after { background: currentColor; }
+
+/* куда уходят деньги: одна полоса — отделы по порядку, остаток бюджета или отметка бюджета */
+.spend { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 18px 16px; margin-bottom: 14px; }
+.sp-h { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 10px; font-size: 14px; }
+.sp-h b { font-size: 15px; }
+.sp-over { color: var(--danger); font-weight: 700; }
+.sp-bar { position: relative; display: flex; gap: 2px; height: 28px; }
+.sp-seg, .sp-rest { flex-basis: 0; min-width: 3px; height: 100%; border-radius: 4px; display: flex; align-items: center; }
+.sp-seg { padding-left: 8px; outline: none; transition: filter .15s; }
+.sp-seg:hover, .sp-seg:focus-visible { filter: brightness(1.1); }
+.sp-seg:focus-visible { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
+.sp-seg em { font-style: normal; font-size: 12px; font-weight: 800; color: #fff; white-space: nowrap; }
+.sp-seg.c-grain em { color: var(--cat-on-grain); }
+.sp-rest { background: var(--surface-2); justify-content: flex-end; padding-right: 10px; }
+.sp-rest em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.sp-budget { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+.sp-budget small { position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%); font-size: 11.5px; font-weight: 700; color: var(--text); white-space: nowrap; }
+.sp-budget.r small { left: auto; right: 0; transform: none; }
+.sp-budget.l small { left: 0; transform: none; }
+.sp-legend { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
+.spend.is-over .sp-legend { margin-top: 26px; }
+.sp-legend li { white-space: nowrap; }
+.sp-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.sp-legend b { color: var(--text); margin-left: 2px; }
+.sp-tip { position: absolute; z-index: 60; transform: translate(-50%, -100%); background: var(--text); color: var(--bg); font-size: 12.5px; font-weight: 700;
+  padding: 6px 10px; border-radius: 9px; pointer-events: none; white-space: nowrap; box-shadow: var(--shadow-lg); }
+.c-veg { background: var(--cat-veg); } .c-dairy { background: var(--cat-dairy); } .c-meat { background: var(--cat-meat); }
+.c-bakery { background: var(--cat-bakery); } .c-grain { background: var(--cat-grain); } .c-other { background: var(--cat-other); }
+.cat-key { display: inline-block; flex: none; width: 4px; height: 20px; border-radius: 2px; margin-right: -2px; }
+
+/* круг дня на странице «Похудение» */
+.ring { margin: 2px auto 8px; text-align: center; }
+.ring svg { width: 190px; height: 190px; display: block; margin: 0 auto; }
+.rg-track { fill: none; stroke: var(--ring-track); stroke-width: 13; }
+.rg-sleep, .rg-train, .rg-stop { fill: none; stroke-width: 13; }
+.rg-sleep { stroke: var(--ring-sleep); } .rg-train { stroke: var(--ring-train); } .rg-stop { stroke: var(--ring-stop); }
+.rg-meal { fill: var(--ring-meal); stroke: var(--surface-2); stroke-width: 2.5; }
+.rg-tick { stroke: var(--muted); stroke-width: 1.2; opacity: .7; }
+.rg-hour { font-size: 10px; fill: var(--muted); text-anchor: middle; font-weight: 700; }
+.rg-big { font-size: 22px; font-weight: 800; fill: var(--text); text-anchor: middle; }
+.rg-big.long { font-size: 16px; }
+.rg-sub { font-size: 11px; fill: var(--muted); text-anchor: middle; font-weight: 600; }
+.ring-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 12px; color: var(--muted); margin-top: 6px; font-weight: 600; }
+.ring-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.rg-k-sleep { background: var(--ring-sleep); } .rg-k-meal { background: var(--ring-meal); } .rg-k-train { background: var(--ring-train); } .rg-k-stop { background: var(--ring-stop); }
+
+/* карта мышц на странице «Тренировки» */
+.mm { display: flex; align-items: center; gap: 24px; background: var(--surface-2); border-radius: 16px; padding: 14px 20px; margin: 0 0 14px; }
+.mm-figs { display: flex; gap: 10px; flex: none; }
+.mm-fig { margin: 0; text-align: center; }
+.mm-fig svg { width: 92px; height: auto; display: block; }
+.mm-fig figcaption { font-size: 11px; color: var(--muted); font-weight: 700; margin-top: 2px; }
+.mm-b { fill: var(--mm-base); }
+.mm-m { fill: var(--mm-idle); transition: fill .25s; }
+.mm-m.on2, .mm-k.on2 { fill: color-mix(in srgb, var(--primary) 42%, var(--mm-idle)); background: color-mix(in srgb, var(--primary) 42%, var(--mm-idle)); }
+.mm-m.on1, .mm-k.on1 { fill: var(--primary); background: var(--primary); }
+.mm-line { fill: none; stroke: var(--surface-2); stroke-width: 1.1; }
+.mm-text { min-width: 0; }
+.mm-text b { display: block; font-size: 16px; margin-bottom: 8px; }
+.mm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.mm-lbl { font-size: 12px; font-weight: 700; color: var(--muted); min-width: 84px; display: inline-flex; align-items: center; gap: 6px; }
+.mm-k { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.mm-pill { font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+.mm-pill.on1 { border-color: color-mix(in srgb, var(--primary) 60%, var(--line)); background: var(--primary-soft); }
+@media (max-width: 520px) { .mm { flex-direction: column; align-items: stretch; gap: 12px; } .mm-figs { justify-content: center; } .mm-fig svg { width: 84px; } .mm-lbl { min-width: 0; width: 100%; } }
+
+/* ---------- полировка ---------- */
+@media (prefers-color-scheme: dark) {
+  /* нижняя плашка планировщика: в тёмной теме не светлая, а тёмная с зелёным краем */
+  .action-bar { background: color-mix(in srgb, var(--primary) 12%, var(--surface)); color: var(--text); border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--line)); }
+}
+.badge { font-size: 12px; }
+.meal-main .badges .badge { font-size: 11.5px; }
+.meal-main .mt { font-size: 11.5px; }
+.stat .extra, .day-foot, .day-head .kc { font-size: 12.5px; }
+.btn:active, .icon-btn:active, .day-chips button:active { transform: translateY(1px); }
+.day-chips button { transition: border-color .12s, color .12s; }
+.day-chips button:not(.active):hover { border-color: var(--text); color: var(--text); }
+.stat, .day { transition: border-color .15s; }
+.stat:hover, .day:not(.today):hover { border-color: color-mix(in srgb, var(--text) 20%, var(--line)); }
+:where(a, button, input, select, summary, [tabindex]):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

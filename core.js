@@ -534,7 +534,7 @@
   }
   const timeBadge = (t) => `<span class="badge time">⏱ ${t < 60 ? t + ' мин' : Math.floor(t / 60) + ' ч' + (t % 60 ? ' ' + (t % 60) + ' мин' : '')}</span>`;
   const kindClass = (r) => 'k-' + (r.kind.find((k) => ['soup', 'porridge', 'chicken', 'meat', 'fish', 'veg', 'potato', 'pasta', 'dairy', 'eggs', 'bakery', 'salad'].includes(k)) || 'other');
-  const dishPic = (r, size = '') => `<span class="pic ${kindClass(r)} ${size}" aria-hidden="true">${r.emoji}</span>`;
+  const dishPic = (r, size = '') => `<span class="pic ${kindClass(r)} ${size}" aria-hidden="true"><i>${r.emoji}</i></span>`;
 
   // ---------- ссылки на магазины ----------
   const queryFor = (st, p) => (((window.STORE_QUERIES || {})[st.id] || {})[p.id]) || p.q || shortName(p);

@@ -70,7 +70,50 @@
     </section>`;
   }
 
+  // ---------- куда уходят деньги: одна полоса по отделам и бюджет ----------
+  // Порядок отделов в полосе постоянный (цвета проверены на различимость именно в этом соседстве).
+  const SPEND_ORDER = ['veg', 'dairy', 'meat', 'bakery', 'grain', 'other'];
+  function spendHtml(rows, total, budget) {
+    if (!(total > 0)) return '';
+    const sums = {};
+    rows.forEach((r) => { sums[r.p.cat] = (sums[r.p.cat] || 0) + r.b.cost; });
+    const cats = SPEND_ORDER.filter((c) => sums[c] > 0.004);
+    const over = budget > 0 && total > budget;
+    const scale = Math.max(total, budget || 0);
+    const pct = (v) => Math.round(v / total * 100);
+    const segs = cats.map((c) => {
+      const v = sums[c], name = window.CATEGORIES[c];
+      const tip = `${name} — ${money(v)} · ${pct(v)}%`;
+      // доля внутри блока — только если блок достаточно широкий
+      return `<span class="sp-seg c-${c}" style="flex:${(v / scale).toFixed(4)}" tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${v / scale >= 0.11 ? `<em>${pct(v)}%</em>` : ''}</span>`;
+    }).join('');
+    const left = budget - total;
+    const rest = !over && left > 0.005 ? `<span class="sp-rest" style="flex:${(left / scale).toFixed(4)}" data-tip="Остаётся от бюджета — ${money(left)}">${left / scale >= 0.2 ? `<em>осталось ${money(left)}</em>` : ''}</span>` : '';
+    // бюджет меньше суммы — отметка на полосе там, где он кончается
+    const bx = budget / scale * 100;
+    const mark = over ? `<span class="sp-budget${bx > 70 ? ' r' : bx < 30 ? ' l' : ''}" style="left:${bx.toFixed(2)}%"><small>бюджет ${money(budget)}</small></span>` : '';
+    return `<section class="spend no-print${over ? ' is-over' : ''}">
+      <div class="sp-h"><b>Куда уходят деньги</b><span class="muted">${money(total)} из ${money(budget)}${over ? ` · <span class="sp-over">⚠ больше на ${money(total - budget)}</span>` : ''}</span></div>
+      <div class="sp-bar" aria-label="Расходы по отделам">${segs}${rest}${mark}</div>
+      <ul class="sp-legend">${cats.map((c) => `<li><i class="c-${c}"></i>${esc(window.CATEGORIES[c])} <b>${money(sums[c])}</b></li>`).join('')}</ul>
+    </section>`;
+  }
+  // подсказка при наведении (и при фокусе с клавиатуры или касании) на блок полосы
+  const tipEl = document.createElement('div');
+  tipEl.className = 'sp-tip'; tipEl.hidden = true; tipEl.setAttribute('role', 'tooltip');
+  document.body.appendChild(tipEl);
+  function showTip(el) {
+    const r = el.getBoundingClientRect();
+    tipEl.textContent = el.dataset.tip; tipEl.hidden = false;
+    const half = tipEl.offsetWidth / 2;
+    const x = Math.min(Math.max(r.left + r.width / 2, half + 8), document.documentElement.clientWidth - half - 8);
+    tipEl.style.left = x + scrollX + 'px'; tipEl.style.top = r.top + scrollY - 8 + 'px';
+  }
+  ['mouseover', 'focusin'].forEach((ev) => $('#root').addEventListener(ev, (e) => { const s = e.target.closest('.sp-bar [data-tip]'); if (s) showTip(s); }));
+  ['mouseout', 'focusout'].forEach((ev) => $('#root').addEventListener(ev, (e) => { if (e.target.closest('.sp-bar [data-tip]')) tipEl.hidden = true; }));
+
   function render() {
+    tipEl.hidden = true;
     if (!saved) {
       $('#root').innerHTML = `<div class="page-head"><div><h1>Список покупок</h1></div></div>
         <div class="empty"><div class="big">🛒</div><h2>Сначала составьте меню</h2><p>Список покупок собирается автоматически из меню на неделю.</p>
@@ -103,6 +146,7 @@
         <span class="muted">${money(doneSum)} из ${money(ev.cost)}</span>
       </div>
       <div class="shop-total"><span>Итого к покупке</span><span style="color:${ev.cost > ctx.s.budget ? 'var(--danger)' : 'var(--primary)'}">${money(ev.cost)} <small class="muted">/ ${money(ctx.s.budget)}</small></span></div>
+      ${spendHtml(toBuy, ev.cost, ctx.s.budget)}
       ${C.activeStore().live && !ps.n ? `<div class="alert warn no-print">Сумма посчитана по примерным ценам и развесу по 100 г. В ${esc(C.activeStore().prep)} мясо, овощи и фрукты продаются лотками, пакетами и штуками, поэтому настоящая корзина может выйти заметно дороже. Перед корзиной помощник сам узнает цены магазина и, если не уложится в бюджет, предложит подобрать меню дешевле. <a href="prices.html#helper">Обновить цены сейчас</a></div>` : ''}
       <div class="shop-cols">`;
 
@@ -110,7 +154,7 @@
       const items = toBuy.filter((r) => r.p.cat === cat).sort((a, b) => b.b.cost - a.b.cost);
       if (!items.length) continue;
       const sum = items.reduce((a, r) => a + r.b.cost, 0);
-      html += `<section class="shop-group"><h3><span class="ce">${window.CATEGORY_EMOJI[cat]}</span>${esc(label)}<small>${money(sum)}</small></h3>`;
+      html += `<section class="shop-group"><h3><i class="cat-key c-${cat}" aria-hidden="true"></i><span class="ce">${window.CATEGORY_EMOJI[cat]}</span>${esc(label)}<small>${money(sum)}</small></h3>`;
       items.forEach((r) => {
         const left = r.b.buyG - r.g;
         const showLeft = r.p.loose ? r.b.stepKg > 0.1 && left >= 100 : left > (r.p.piece || 30);

@@ -7,6 +7,41 @@
   let saved = C.loadMenu();
   let dayFilter = 'all';
 
+  // ---------- «Сегодня»: что есть сегодня и что дальше ----------
+  // Время — по режиму дня из «Похудения» (подъём, отбой, тренировка); вне плана похудения — примерное (~).
+  function todayHtml(ctx, menu, today, tr, planMode) {
+    const times = C.mealTimes(ctx.s, today, tr);
+    const dayItems = (d) => menu.map((it, i) => ({ it, i, sl: ctx.slots[i] })).filter((x) => x.sl.day === d)
+      .sort((a, b) => C.toMin(times[a.sl.meal]) - C.toMin(times[b.sl.meal]));
+    const items = dayItems(today);
+    if (!items.length) return '';
+    const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
+    const at = (x) => C.toMin(times[x.sl.meal]);
+    const next = items.find((x) => at(x) + 45 >= nowMin);
+    const trainAt = tr.days && tr.days[today] ? tr.days[today] : null;
+    let note = '';
+    if (!next) {
+      const first = dayItems((today + 1) % 7)[0];
+      note = `<p class="today-note">На сегодня всё${first ? `. Завтра на ${C.MEAL_NAMES[first.sl.meal].toLowerCase()} — ${esc(first.it.r.name)}` : ''}.</p>`;
+    }
+    return `<section class="today-card no-print" aria-label="Сегодня">
+      <div class="today-h">
+        <div><div class="eyebrow">Сегодня</div><b>${C.DAYS[today]}</b></div>
+        ${trainAt ? `<a class="today-train" href="training.html">🏋️ Зал в ${esc(trainAt)}</a>` : ''}
+      </div>
+      <div class="today-row">${items.map((x) => {
+        const t = times[x.sl.meal];
+        const past = at(x) + 45 < nowMin;
+        const tag = x === next ? (nowMin >= at(x) ? 'сейчас' : 'дальше') : '';
+        return `<button class="td-meal m-${x.sl.meal}${x === next ? ' next' : ''}${past ? ' past' : ''}" data-open="${x.i}">
+          ${C.dishPic(x.it.r, 'sm')}
+          <span class="td-t"><small>${planMode ? '' : '~'}${t} · ${C.MEAL_NAMES[x.sl.meal]}${tag ? ` · <em>${tag}</em>` : ''}</small><b>${esc(x.it.r.name)}</b></span>
+        </button>`;
+      }).join('')}</div>
+      ${note}
+    </section>`;
+  }
+
   function render() {
     if (!saved) {
       $('#root').innerHTML = `
@@ -30,6 +65,10 @@
     if (!kOk) alerts.push(`Средняя калорийность (${Math.round(wk.kcal)}) отличается от цели (${ctx.target}) больше чем на 10% — порции ограничены разумными размерами. Можно включить «Перекус».`);
     if (ctx.relaxed.size) alerts.push(`Для «${[...ctx.relaxed].map((m) => C.MEAL_NAMES[m]).join(', ')}» не хватило блюд выбранной сложности — добавлены и более сложные.`);
 
+    const planMode = ctx.s.kcalMode === 'plan';
+    const tr = C.loadTraining();
+    const today = (new Date().getDay() + 6) % 7; // 0 — понедельник
+
     let html = `
       <div class="page-head">
         <div><div class="eyebrow">Составлено ${C.fmtDate(saved.at)}</div><h1>Меню на неделю</h1></div>
@@ -41,6 +80,7 @@
         </div>
       </div>
       ${alerts.map((t) => `<div class="alert warn">⚠️ ${esc(t)}</div>`).join('')}
+      ${todayHtml(ctx, menu, today, tr, planMode)}
       <div class="stats">
         <div class="stat ${over ? 'bad' : 'ok'}">
           <div class="label">Покупки на неделю</div><div class="value">${money(ev.cost)}</div>
@@ -63,25 +103,23 @@
       </div>
       <div class="day-chips" id="dayChips">
         <button data-day="all" class="${dayFilter === 'all' ? 'active' : ''}">Вся неделя</button>
-        ${C.DAYS_SHORT.map((d, i) => `<button data-day="${i}" class="${String(dayFilter) === String(i) ? 'active' : ''}">${d}</button>`).join('')}
+        ${C.DAYS_SHORT.map((d, i) => `<button data-day="${i}" class="${String(dayFilter) === String(i) ? 'active' : ''}${i === today ? ' today' : ''}"${i === today ? ' title="Сегодня"' : ''}>${d}</button>`).join('')}
       </div>
       <div class="days">`;
 
     // в плане похудения показываем, когда есть, и дни тренировок
-    const planMode = ctx.s.kcalMode === 'plan';
-    const tr = C.loadTraining();
     for (let d = 0; d < 7; d++) {
       if (dayFilter !== 'all' && +dayFilter !== d) continue;
       const st = C.dayStats(ctx, menu, d);
       const times = planMode ? C.mealTimes(ctx.s, d, tr) : null;
       const trainAt = tr.days && tr.days[d] ? tr.days[d] : null;
-      html += `<article class="day"><div class="day-head"><h3>${C.DAYS[d]}${d >= 5 ? '<span class="we">выходной</span>' : ''}${trainAt ? `<a class="we tr" href="training.html" title="Тренировка">🏋️ ${esc(trainAt)}</a>` : ''}</h3>
+      html += `<article class="day${d === today ? ' today' : ''}" id="day-${d}"><div class="day-head"><h3>${C.DAYS[d]}${d === today ? '<span class="we now">сегодня</span>' : d >= 5 ? '<span class="we">выходной</span>' : ''}${trainAt ? `<a class="we tr" href="training.html" title="Тренировка">🏋️ ${esc(trainAt)}</a>` : ''}</h3>
         <span class="kc">${Math.round(st.kcal)} ккал</span></div>`;
       menu.forEach((it, i) => {
         const sl = ctx.slots[i];
         if (sl.day !== d) return;
         const r = it.r;
-        html += `<div class="meal">
+        html += `<div class="meal m-${sl.meal}">
           ${C.dishPic(r)}
           <div class="meal-main" data-open="${i}">
             <div class="mt">${C.MEAL_ICONS[sl.meal]} ${C.MEAL_NAMES[sl.meal]}${times ? ` · <time>${times[sl.meal]}</time>` : ''}</div>
