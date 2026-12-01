@@ -32,8 +32,8 @@
     if (!(it.price > 0)) return null;
     if (prod.piece) {
       if (it.byWeight) return null;
-      const n = it.pcs || parseSize(it.name).pcs;
-      return n ? it.price / n * 10 : null;
+      const n = it.pcs || parseSize(it.name).pcs || 10; // яйца без количества в названии — десяток
+      return it.price / n * 10;
     }
     if (it.byWeight) return it.price;
     const g = it.sizeG || parseSize(it.name).g;
@@ -93,7 +93,7 @@
     let need, size;
     if (prod.piece) {
       need = Math.ceil(needG / prod.piece - 0.05);
-      size = it.pcs || parseSize(it.name).pcs;
+      size = it.pcs || parseSize(it.name).pcs || 10;
     } else {
       need = prod.liquid ? needG * 1000 / prod.pack : needG;
       size = it.sizeG || parseSize(it.name).g || (it.kgPrice > 0 ? it.price / it.kgPrice * 1000 : null);
@@ -124,8 +124,7 @@
     }
     let g = null;
     if (prod.piece) {
-      const n = it.pcs || parseSize(it.name).pcs;
-      if (n) g = n * prod.piece;
+      g = (it.pcs || parseSize(it.name).pcs || 10) * prod.piece;
     } else {
       const size = it.sizeG || parseSize(it.name).g || (it.kgPrice > 0 ? it.price / it.kgPrice * 1000 : null);
       if (size) g = prod.liquid ? size * prod.pack / 1000 : size;
