@@ -100,22 +100,30 @@
     apiQty: (it, units) => (it.byWeight ? Math.round(units * it.step * 1000) / 1000 : units),
     async addToCart(lines) {
       const H = { Accept: 'application/json', 'Content-Type': 'application/json', 'Web-User-Agent': 'SiteEdostavka/1.0.0' };
+      const NEED_LOGIN = 'Е-доставка кладёт товары в корзину, только когда известно, куда доставлять. Войдите в аккаунт или укажите адрес доставки (вверху страницы), затем нажмите «Добавить» ещё раз.';
       // что уже лежит в корзине: количество в Е-доставке задаётся целиком, поэтому берём не меньше, чем есть
       const have = {};
+      let cart = null;
       try {
         const r = await fetch('/api/v2?path=basket', { headers: H });
-        if (r.ok) (((await readJson(r)) || {}).availableItems || []).forEach((x) => { if (x && x.productId) have[x.productId] = +(x.quantityInfo && x.quantityInfo.quantityInBasket) || 0; });
+        if (r.ok) cart = await readJson(r);
       } catch (e) { /* не критично */ }
+      if (cart) {
+        // без получателя (вход или адрес) сайт отвечает «успешно», но ничего не добавляет
+        if ('currentRecipient' in cart && !(cart.currentRecipient && cart.currentRecipient.id)) throw new Error(NEED_LOGIN);
+        (cart.availableItems || []).forEach((x) => { if (x && x.productId) have[x.productId] = +(x.quantityInfo && x.quantityInfo.quantityInBasket) || 0; });
+      }
       const products = lines.map((l) => ({ productId: l.it.id, quantityInBasket: Math.max(EDOSTAVKA.apiQty(l.it, l.units), have[l.it.id] || 0) }));
       const r = await fetch('/api/v2?path=basket/products', { method: 'POST', headers: H, body: JSON.stringify({ products, gtmItemListId: '', gtmItemListName: '' }) });
       const d = await readJson(r);
       if (!r.ok) {
-        if (r.status === 401 || r.status === 403) throw new Error('Е-доставка не пустила в корзину. Войдите в аккаунт (или укажите адрес доставки), обновите страницу и нажмите закладку ещё раз.');
+        if (r.status === 401 || r.status === 403) throw new Error(NEED_LOGIN);
         if (r.status === 409) throw new Error('Сейчас редактируется заказ — завершите редактирование и попробуйте снова.');
         throw new Error('Е-доставка ответила ошибкой ' + r.status + (errMsg(d) ? ': ' + errMsg(d) : '') + '. Попробуйте обновить страницу и повторить.');
       }
       const inCart = Array.isArray(d.availableItems) ? new Set(d.availableItems.map((x) => x && x.productId)) : null;
       const missing = inCart ? lines.filter((l) => !inCart.has(l.it.id)) : [];
+      if (inCart && missing.length === lines.length) throw new Error(NEED_LOGIN);
       return { added: lines.length - missing.length, missing, cartUrl: '/cart', cartLabel: 'Открыть корзину →' };
     },
   };
@@ -175,10 +183,21 @@
       const products = Object.keys(qty).map((pid) => ({ productId: +pid, quantity: qty[pid] }));
       const r1 = await fetch('/api/v1/carts/' + cart.id + '/products', { method: 'PUT', headers: H, body: JSON.stringify({ products }) });
       if (!r1.ok) { const d = await readJson(r1); throw new Error('Green ответил ошибкой ' + r1.status + (errMsg(d) ? ': ' + errMsg(d) : '') + '.'); }
+      // проверяем, что товары действительно на сервере
+      let missing = [];
+      try {
+        const r2 = await fetch('/api/v1/carts/', { headers: H });
+        if (r2.ok) {
+          const c2 = await readJson(r2);
+          const ids = new Set((c2.cartProducts || []).map((x) => +(x && (x.productId != null ? x.productId : x.product && x.product.id))));
+          missing = lines.filter((l) => !ids.has(+l.it.id));
+        }
+      } catch (e) { /* проверка не удалась — не страшно */ }
+      if (missing.length === lines.length) throw new Error('Green не принял товары в корзину. Обновите страницу, проверьте, что вы вошли в аккаунт, и попробуйте ещё раз.');
       // Green держит копию корзины в браузере и при загрузке страницы отправляет её на сервер.
       // Убираем эту копию, чтобы после обновления страницы сайт взял новую корзину с сервера.
       try { localStorage.removeItem('selected_prods'); } catch (e) { /* ничего */ }
-      return { added: lines.length, missing: [], reload: true, cartLabel: 'Обновить страницу и открыть корзину' };
+      return { added: lines.length - missing.length, missing, reload: true, cartLabel: 'Обновить страницу и открыть корзину' };
     },
   };
 
