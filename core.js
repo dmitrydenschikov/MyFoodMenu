@@ -27,6 +27,8 @@
     liveOld: 'weekmenu_edostavka_v1',  // старый формат: только Е-доставка
     checked: 'weekmenu_checked_v1',
     menu: 'weekmenu_menu_v2',
+    train: 'weekmenu_training_v1',     // расписание тренировок
+    weights: 'weekmenu_weights_v1',    // дневник веса
   };
 
   const DAYS = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
@@ -35,6 +37,7 @@
   const MEAL_ICONS = { b: '☀️', l: '🍲', d: '🌙', s: '🍏' };
   const MEAL_ORDER = ['b', 's', 'l', 'd'];
   const MEAL_SHARE = { b: 0.28, l: 0.38, d: 0.30, s: 0.10 };
+  const MEAL_SHARE_LOSS = { b: 0.30, l: 0.38, d: 0.24, s: 0.08 }; // при похудении: плотнее утром, легче вечером
   const TYPICAL_PANTRY = ['potato', 'milk', 'bread', 'buckwheat', 'rice', 'pasta', 'oil', 'sugar', 'flour', 'onion'];
 
   const DEFAULT_SETTINGS = {
@@ -42,6 +45,8 @@
     kcalMode: 'calc', kcalValue: 2000, sex: 'f', age: 30, height: 168, weight: 65, activity: 1.375, goal: 1,
     likes: [], dislikes: [], pantry: [],
     level: 2, weekendHard: true, maxTime: 0,
+    // план похудения: цель (кг), темп (кг в неделю), образ жизни без тренировок, подъём и отбой
+    loss: { target: 0, pace: 0.5, life: 1.2, wake: '07:00', sleep: '23:00' },
   };
 
   // ---------- продукты и цены ----------
@@ -132,11 +137,14 @@
   }
 
   // ---------- настройки ----------
-  function loadSettings() {
-    const s = Object.assign({}, DEFAULT_SETTINGS, store.get(LS.settings, {}));
+  function normSettings(raw) {
+    const s = Object.assign({}, DEFAULT_SETTINGS, raw || {});
+    s.loss = Object.assign({}, DEFAULT_SETTINGS.loss, (raw && raw.loss) || {});
     s.store = validStore(s.store);
+    if (!['calc', 'manual', 'plan'].includes(s.kcalMode)) s.kcalMode = 'calc';
     return s;
   }
+  function loadSettings() { return normSettings(store.get(LS.settings, {})); }
   function saveSettings(s) { store.set(LS.settings, s); }
 
   // ---------- калории ----------
@@ -153,15 +161,170 @@
     if (b < 30) return 'избыточный вес';
     return 'ожирение';
   }
-  const targetKcal = (s) => (s.kcalMode === 'manual' ? s.kcalValue : calcKcal(s).target);
+  // ============================================================
+  //  Тренировки: расписание и расход (общие для «Тренировок», «Похудения» и меню)
+  // ============================================================
+  const DEFAULT_TRAIN = { days: null, dur: 60, level: 'new', scheme: 'split', swaps: {} };
+  // Из чего состоит занятие, минуты: разминка, силовые упражнения (штук), пресс, кардио, заминка
+  const SESSION = {
+    45: { warm: 5, ex: 4, core: 5, cardio: 10, cool: 3 },
+    60: { warm: 7, ex: 5, core: 6, cardio: 15, cool: 4 },
+    75: { warm: 8, ex: 6, core: 7, cardio: 22, cool: 5 },
+  };
+  const sessionParts = (dur) => SESSION[dur] || SESSION[60];
+  function loadTraining() {
+    const t = Object.assign({}, DEFAULT_TRAIN, store.get(LS.train, {}));
+    if (!SESSION[t.dur]) t.dur = 60;
+    if (!t.days || typeof t.days !== 'object') t.days = null;
+    if (!t.swaps || typeof t.swaps !== 'object') t.swaps = {};
+    return t;
+  }
+  function saveTraining(t) { store.set(LS.train, t); }
+  // Расход за занятие по МЕТ: gross — всего; net — сверх покоя (только он добавляется к норме)
+  function sessionKcal(dur, weight) {
+    const p = sessionParts(dur);
+    const strength = dur - p.warm - p.core - p.cardio - p.cool;
+    const k = (met, min) => met * weight * min / 60;
+    const gross = k(3.5, p.warm) + k(4.5, strength) + k(3.8, p.core) + k(6.5, p.cardio) + k(2.5, p.cool);
+    return { gross: Math.round(gross), net: Math.round(gross - weight * dur / 60) };
+  }
+  function trainingWeek(s, t) {
+    t = t || loadTraining();
+    if (!t.days) return { set: false, sessions: [], gross: 0, net: 0 };
+    const sessions = Object.keys(t.days).filter((d) => t.days[d] && +d >= 0 && +d <= 6)
+      .map((d) => Object.assign({ day: +d, time: t.days[d], dur: t.dur }, sessionKcal(t.dur, s.weight)))
+      .sort((a, b) => a.day - b.day);
+    return { set: true, sessions, gross: sessions.reduce((a, x) => a + x.gross, 0), net: sessions.reduce((a, x) => a + x.net, 0) };
+  }
+
+  // ============================================================
+  //  План похудения: норма с дефицитом, БЖУ, срок
+  // ============================================================
+  const LIFESTYLE = [
+    { v: 1.2, label: 'Сидячий', hint: 'офис, мало хожу' },
+    { v: 1.3, label: 'Умеренный', hint: 'хожу пешком, дела' },
+    { v: 1.45, label: 'Подвижный', hint: 'весь день на ногах' },
+  ];
+  const PACES = [
+    { v: 0.25, label: 'Мягко', hint: '−0,25 кг/нед' },
+    { v: 0.5, label: 'Оптимально', hint: '−0,5 кг/нед' },
+    { v: 0.75, label: 'Быстрее', hint: '−0,75 кг/нед' },
+  ];
+  const weightAtBmi = (s, bmi) => bmi * Math.pow(s.height / 100, 2);
+  function lossPlan(raw, t) {
+    const s = normSettings(raw);
+    const L = s.loss;
+    const k = calcKcal(s);
+    const tw = trainingWeek(s, t);
+    const trainDay = tw.net / 7;
+    const life = +L.life || 1.2;
+    const tdee = k.bmr * life + trainDay;
+    // не ниже безопасного минимума и не больше 25% дефицита
+    const floor = Math.max(s.sex === 'm' ? 1500 : 1200, Math.round(k.bmr * 0.9 / 10) * 10);
+    const wanted = (+L.pace || 0.5) * 7700 / 7;
+    const underweight = k.bmi < 18.5;
+    const deficit0 = underweight ? 0 : Math.max(0, Math.min(wanted, tdee * 0.25, tdee - floor));
+    const target = Math.round((tdee - deficit0) / 10) * 10;
+    const deficit = Math.max(0, Math.round(tdee - target));
+    const pace = deficit * 7 / 7700;
+    const goal = +L.target > 0 && +L.target < s.weight ? +L.target : 0;
+    const toLose = goal ? s.weight - goal : 0;
+    const weeks = goal && pace >= 0.05 ? Math.ceil(toLose / pace) : 0;
+    const date = weeks ? new Date(Date.now() + weeks * 7 * 864e5) : null;
+    // белок 1,6 г на кг целевого (но разумного) веса — сохраняет мышцы на дефиците
+    const ref = clamp(goal || s.weight, weightAtBmi(s, 18.5), weightAtBmi(s, 27));
+    const protein = Math.round(clamp(1.6 * ref, 60, 190));
+    let fat = Math.round(Math.max(0.8 * ref, target * 0.25 / 9));
+    let carbs = Math.round((target - protein * 4 - fat * 9) / 4);
+    if (carbs < 100) {
+      fat = Math.round(Math.max(0.6 * ref, (target - protein * 4 - 400) / 9));
+      carbs = Math.round((target - protein * 4 - fat * 9) / 4);
+    }
+    const warn = [];
+    if (underweight) warn.push('underweight');
+    if (goal && goal < weightAtBmi(s, 18.5)) warn.push('goal-low');
+    if (!underweight && deficit < wanted - 20) warn.push('limited');
+    return {
+      s, bmi: k.bmi, bmr: Math.round(k.bmr), life, tdee: Math.round(tdee), trainDay: Math.round(trainDay), tw, floor,
+      wanted: Math.round(wanted), target, deficit, pace, goal, toLose, weeks, date, protein, fat, carbs,
+      water: Math.round(s.weight * 0.3) / 10, warn,
+    };
+  }
+  const targetKcal = (s) => (s.kcalMode === 'manual' ? s.kcalValue : s.kcalMode === 'plan' ? lossPlan(s).target : calcKcal(s).target);
+
+  // ---------- режим дня: когда есть (с учётом тренировки) ----------
+  const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+  const fmtTime = (m) => { const x = ((Math.round(m / 5) * 5) % 1440 + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+  function daySchedule(raw, day, t) {
+    const s = normSettings(raw);
+    t = t || loadTraining();
+    const wake = toMin(s.loss.wake) != null ? toMin(s.loss.wake) : 420;
+    let sleep = toMin(s.loss.sleep) != null ? toMin(s.loss.sleep) : 1380;
+    if (sleep <= wake) sleep += 1440; // отбой после полуночи
+    const last = sleep - 180;         // последний приём — за 3 часа до сна
+    let b = wake + 30;
+    let d = Math.min(last, Math.max(b + 600, 1140));
+    let l = b + (d - b) * 0.45;
+    let sn = l + (d - l) / 2;
+    const notes = {};
+    let pre = null, post = null;
+    const ta = t.days && t.days[day] ? toMin(t.days[day]) : null;
+    let train = null;
+    if (ta != null) {
+      const end = ta + (t.dur || 60);
+      train = { at: ta, end };
+      if (ta >= 960) {                 // вечером: перекус за 1,5 часа, ужин после
+        sn = Math.max(l + 90, ta - 90);
+        notes.s = 'pre';
+        d = end + 30;
+        notes.d = d > last ? 'late' : 'post';
+      } else if (ta < 660) {           // утром: лёгкий перекус до, завтрак после
+        if (ta - wake >= 40) pre = Math.max(wake + 10, ta - 45);
+        b = end + 30; notes.b = 'post';
+        l = Math.max(b + 240, l);
+        sn = l + (d - l) / 2;
+      } else {                         // днём: обед после тренировки
+        if (ta - b >= 150) pre = ta - 90;
+        l = end + 30; notes.l = 'post';
+        sn = l + (d - l) / 2;
+      }
+    }
+    return { wake, sleep, last, train, pre, post, notes, meals: { b, l, s: sn, d }, lateDinner: d > last };
+  }
+  function mealTimes(raw, day, t) {
+    const sch = daySchedule(raw, day, t);
+    const out = {};
+    Object.keys(sch.meals).forEach((m) => { out[m] = fmtTime(sch.meals[m]); });
+    return out;
+  }
+
+  // ---------- дневник веса ----------
+  function loadWeights() {
+    const a = store.get(LS.weights, []);
+    return (Array.isArray(a) ? a : []).filter((x) => x && /^\d{4}-\d{2}-\d{2}$/.test(x.d) && +x.w > 20 && +x.w < 400)
+      .map((x) => ({ d: x.d, w: +x.w })).sort((a2, b2) => a2.d.localeCompare(b2.d));
+  }
+  function logWeight(d, w) {
+    const a = loadWeights().filter((x) => x.d !== d);
+    if (w) a.push({ d, w: Math.round(w * 10) / 10 });
+    a.sort((x, y) => x.d.localeCompare(y.d));
+    store.set(LS.weights, a);
+    // самая свежая запись — текущий вес во всех расчётах сайта
+    const lastW = a[a.length - 1];
+    if (lastW) { const s = loadSettings(); if (s.weight !== lastW.w) { s.weight = lastW.w; saveSettings(s); } }
+    return a;
+  }
+  const isoDay = (dt) => { const x = dt || new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
 
   // ============================================================
   //  Подбор меню
   // ============================================================
   function buildContext(s) {
-    const target = targetKcal(s);
+    const plan = s.kcalMode === 'plan' ? lossPlan(s) : null;
+    const target = plan ? plan.target : targetKcal(s);
+    const SHARE = plan ? MEAL_SHARE_LOSS : MEAL_SHARE;
     const meals = MEAL_ORDER.filter((m) => s.meals.includes(m));
-    const shareSum = meals.reduce((a, m) => a + MEAL_SHARE[m], 0);
+    const shareSum = meals.reduce((a, m) => a + SHARE[m], 0);
     const dis = (type) => new Set(s.dislikes.filter((d) => window.DISLIKES.find((x) => x.id === d && x.type === type)));
     const tagDis = dis('tag'), kindDis = dis('kind');
     const allowed = window.RECIPES.filter((r) => {
@@ -181,10 +344,10 @@
       meals.forEach((m) => {
         let cands = mealCands[m].filter((r) => r.level <= maxLevel && (!maxTime || r.time <= maxTime));
         if (cands.length < 2) { cands = mealCands[m]; relaxed.add(m); }
-        slots.push({ day: d, meal: m, target: target * MEAL_SHARE[m] / shareSum, cands });
+        slots.push({ day: d, meal: m, target: target * SHARE[m] / shareSum, cands });
       });
     }
-    return { s, target, meals, mealCands, slots, relaxed, likes: new Set(s.likes), pantry: new Set(s.pantry) };
+    return { s, target, meals, mealCands, slots, relaxed, likes: new Set(s.likes), pantry: new Set(s.pantry), protein: plan ? plan.protein : 0 };
   }
 
   function factorFor(r, slot) {
@@ -228,6 +391,18 @@
     let kdev = 0;
     menu.forEach((it, i) => { kdev += Math.abs(it.r.kcal1 * it.f - ctx.slots[i].target) / ctx.slots[i].target; });
     loss += kdev * 6;
+
+    if (ctx.protein) { // план похудения: добираем белок в каждый день
+      const pd = [0, 0, 0, 0, 0, 0, 0];
+      menu.forEach((it, i) => { pd[ctx.slots[i].day] += it.r.p1 * it.f; });
+      pd.forEach((p) => { if (p < ctx.protein) loss += (ctx.protein - p) / ctx.protein * 8; });
+      // ужин полегче: блюда, где углеводы дают больше половины калорий, — реже
+      menu.forEach((it, i) => {
+        if (ctx.slots[i].meal !== 'd') return;
+        const c = it.r.c1 * 4 / (it.r.kcal1 || 1);
+        if (c > 0.5) loss += (c - 0.5) * 10;
+      });
+    }
 
     if (ctx.likes.size) menu.forEach((it) => { if (isLiked(ctx, it.r)) loss -= 2.2; });
 
@@ -304,7 +479,7 @@
   function loadMenu() {
     const m = store.get(LS.menu, null);
     if (!m || !m.s || !Array.isArray(m.items)) return null;
-    const s = Object.assign({}, DEFAULT_SETTINGS, m.s);
+    const s = normSettings(m.s);
     const ctx = buildContext(s);
     if (m.items.length !== ctx.slots.length || m.items.some(([id]) => !R[id])) return null;
     const menu = m.items.map(([id, f]) => ({ r: R[id], f }));
@@ -474,11 +649,13 @@
   //  Общие элементы интерфейса
   // ============================================================
   const NAV = [
-    { id: 'planner', href: 'index.html', icon: '🧮', label: 'Планировщик' },
-    { id: 'menu', href: 'menu.html', icon: '📅', label: 'Меню' },
-    { id: 'shop', href: 'shopping.html', icon: '🛒', label: 'Покупки' },
-    { id: 'recipes', href: 'recipes.html', icon: '📖', label: 'Рецепты' },
-    { id: 'prices', href: 'prices.html', icon: '🏪', label: 'Магазин' },
+    { id: 'planner', href: 'index.html', icon: '🧮', label: 'Планировщик', short: 'Подбор' },
+    { id: 'menu', href: 'menu.html', icon: '📅', label: 'Меню', short: 'Меню' },
+    { id: 'shop', href: 'shopping.html', icon: '🛒', label: 'Покупки', short: 'Покупки' },
+    { id: 'recipes', href: 'recipes.html', icon: '📖', label: 'Рецепты', short: 'Рецепты' },
+    { id: 'loss', href: 'loss.html', icon: '⚖️', label: 'Похудение', short: 'Вес' },
+    { id: 'train', href: 'training.html', icon: '🏋️', label: 'Тренировки', short: 'Спорт' },
+    { id: 'prices', href: 'prices.html', icon: '🏪', label: 'Магазин', short: 'Магазин' },
   ];
 
   function pillHtml() {
@@ -498,7 +675,9 @@
     // старые закладки могли вести на главную — переправляем импорт на страницу цен
     if (location.hash.startsWith('#import=') && active !== 'prices') { location.replace('prices.html' + location.hash); return; }
     const pill = pillHtml();
-    const links = NAV.map((n) => `<a href="${n.href}" class="${n.id === active ? 'active' : ''}"><span class="ni">${n.icon}</span><span class="nl">${n.label}</span></a>`).join('');
+    const link = (n, text) => `<a href="${n.href}" class="${n.id === active ? 'active' : ''}" title="${n.label}"><span class="ni">${n.icon}</span><span class="nl">${text}</span></a>`;
+    const links = NAV.map((n) => link(n, n.label)).join('');
+    const shortLinks = NAV.map((n) => link(n, n.short)).join('');
     const header = document.createElement('header');
     header.className = 'site-header';
     header.innerHTML = `<div class="wrap hdr">
@@ -509,7 +688,7 @@
     document.body.prepend(header);
     const bottom = document.createElement('nav');
     bottom.className = 'bottom-nav';
-    bottom.innerHTML = links;
+    bottom.innerHTML = shortLinks;
     document.body.appendChild(bottom);
 
     const modal = document.createElement('div');
@@ -591,7 +770,7 @@
   function onExternalChange(cb) {
     externalCbs.push(cb);
     window.addEventListener('storage', (e) => {
-      if (![LS.live, LS.prices, LS.menu, LS.checked, LS.settings].includes(e.key)) return;
+      if (![LS.live, LS.prices, LS.menu, LS.checked, LS.settings, LS.train, LS.weights].includes(e.key)) return;
       reloadPrices(); cb(e.key);
     });
   }
@@ -601,7 +780,9 @@
     DAYS, DAYS_SHORT, MEAL_NAMES, MEAL_ICONS, MEAL_ORDER, TYPICAL_PANTRY, DEFAULT_SETTINGS,
     P, R, applyPrices, reloadPrices, setPrice, clearOverrides, clearLive, setActiveStore, activeStore, storeById, liveFor,
     get priceOverrides() { return priceOverrides; }, get livePrices() { return liveFor(curStore); }, get storeId() { return curStore; },
-    portionCost, loadSettings, saveSettings, calcKcal, bmiLabel, targetKcal,
+    portionCost, loadSettings, saveSettings, normSettings, calcKcal, bmiLabel, targetKcal,
+    loadTraining, saveTraining, sessionParts, sessionKcal, trainingWeek, LIFESTYLE, PACES, weightAtBmi, lossPlan,
+    toMin, fmtTime, daySchedule, mealTimes, loadWeights, logWeight, isoDay,
     buildContext, makeItem, evaluate, optimize, slotOptions, isLiked,
     saveMenu, loadMenu, generateMenu, dayStats, weekStats, shopRows, totalGrams, buyInfo,
     fmtAmount, fmtBuy, fmtFactor, levelBadge, timeBadge, dishPic, kindClass,

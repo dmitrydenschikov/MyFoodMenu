@@ -54,6 +54,7 @@
         <div class="stat">
           <div class="label">Белки · жиры · углеводы</div><div class="value" style="font-size:20px">${Math.round(wk.p)} · ${Math.round(wk.f)} · ${Math.round(wk.c)} г</div>
           <div class="macro-bar"><i style="width:${wk.p * 4 / macroSum * 100}%"></i><i style="width:${wk.f * 9 / macroSum * 100}%"></i><i style="width:${wk.c * 4 / macroSum * 100}%"></i></div>
+          ${ctx.protein ? `<div class="extra">белок ${Math.round(wk.p)} из ${ctx.protein} г по <a href="loss.html">плану</a></div>` : ''}
         </div>
         <div class="stat">
           <div class="label">У плиты в день</div><div class="value">~${Math.round(timeSum / 7)} мин</div>
@@ -66,10 +67,15 @@
       </div>
       <div class="days">`;
 
+    // в плане похудения показываем, когда есть, и дни тренировок
+    const planMode = ctx.s.kcalMode === 'plan';
+    const tr = C.loadTraining();
     for (let d = 0; d < 7; d++) {
       if (dayFilter !== 'all' && +dayFilter !== d) continue;
       const st = C.dayStats(ctx, menu, d);
-      html += `<article class="day"><div class="day-head"><h3>${C.DAYS[d]}${d >= 5 ? '<span class="we">выходной</span>' : ''}</h3>
+      const times = planMode ? C.mealTimes(ctx.s, d, tr) : null;
+      const trainAt = tr.days && tr.days[d] ? tr.days[d] : null;
+      html += `<article class="day"><div class="day-head"><h3>${C.DAYS[d]}${d >= 5 ? '<span class="we">выходной</span>' : ''}${trainAt ? `<a class="we tr" href="training.html" title="Тренировка">🏋️ ${esc(trainAt)}</a>` : ''}</h3>
         <span class="kc">${Math.round(st.kcal)} ккал</span></div>`;
       menu.forEach((it, i) => {
         const sl = ctx.slots[i];
@@ -78,7 +84,7 @@
         html += `<div class="meal">
           ${C.dishPic(r)}
           <div class="meal-main" data-open="${i}">
-            <div class="mt">${C.MEAL_ICONS[sl.meal]} ${C.MEAL_NAMES[sl.meal]}</div>
+            <div class="mt">${C.MEAL_ICONS[sl.meal]} ${C.MEAL_NAMES[sl.meal]}${times ? ` · <time>${times[sl.meal]}</time>` : ''}</div>
             <div class="mn">${esc(r.name)}</div>
             <div class="badges">${C.timeBadge(r.time)}${C.levelBadge(r.level)}<span class="badge">${Math.round(r.kcal1 * it.f)} ккал</span>${C.isLiked(ctx, r) ? '<span class="badge like">★ любимое</span>' : ''}</div>
           </div>

@@ -20,8 +20,9 @@
 
   // ---------- чтение / запись ----------
   const checked = (sel) => $$(sel + ' input:checked').map((i) => i.value);
+  // поля формы поверх сохранённых настроек — чтобы не потерять план похудения и прочее
   function read() {
-    return {
+    return Object.assign(C.loadSettings(), {
       budget: +$('#budget').value || 80,
       people: C.clamp(+$('#people').value || 1, 1, 8),
       store: ($('input[name=store]:checked') || { value: C.storeId }).value,
@@ -34,7 +35,7 @@
       level: +($('input[name=level]:checked') || { value: 2 }).value,
       weekendHard: $('#weekendHard').checked,
       maxTime: +$('#maxTime').value,
-    };
+    });
   }
   function write(s) {
     const setChecks = (sel, vals) => $$(sel + ' input').forEach((i) => { i.checked = vals.includes(i.value); });
@@ -53,10 +54,15 @@
   function refresh() {
     const s = read();
     $('#kcalManual').hidden = s.kcalMode !== 'manual';
-    $('#kcalCalc').hidden = s.kcalMode === 'manual';
+    $('#kcalCalc').hidden = s.kcalMode !== 'calc';
     const target = C.targetKcal(s);
     if (s.kcalMode === 'manual') {
       $('#kcalResult').innerHTML = `<div class="big">${target} <small>ккал/день</small></div>`;
+    } else if (s.kcalMode === 'plan') {
+      const lp = C.lossPlan(s);
+      $('#kcalResult').innerHTML = `<div class="big">${lp.target} <small>ккал/день</small></div>
+        <div class="meta">По плану похудения: белки ${lp.protein} · жиры ${lp.fat} · углеводы ${lp.carbs} г${lp.tw.sessions.length ? ` · учтено ${lp.tw.sessions.length} ${C.plural(lp.tw.sessions.length, 'тренировка', 'тренировки', 'тренировок')} в неделю` : ''}<br>
+        <a href="loss.html">Изменить план →</a></div>`;
     } else {
       const k = C.calcKcal(s);
       $('#kcalResult').innerHTML = `<div class="big">${k.target} <small>ккал/день</small></div>
