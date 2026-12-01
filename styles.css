@@ -28,6 +28,8 @@
   --k-bakery: #f3e3cf; --k-salad: #dff2e1; --k-other: #ececec;
   /* тарелка на плитке блюда */
   --plate: rgba(255,255,255,.78); --plate-rim: rgba(255,255,255,.95); --pic-hi: 34%;
+  /* блик по плитке блюда и тень приподнятой карточки (анимация при наведении) */
+  --sheen: rgba(255,255,255,.5); --lift-shadow: rgba(28,35,33,.14);
   /* приёмы пищи: завтрак, обед, ужин, перекус */
   --meal-b: #eda100; --meal-l: #1baf7a; --meal-d: #6250d6; --meal-s: #e87ba4;
   /* отделы магазина — порядок в полосе «куда уходят деньги» проверен на различимость (в т. ч. при дальтонизме):
@@ -49,6 +51,7 @@
     --k-veg: #213622; --k-potato: #352d22; --k-pasta: #3a3320; --k-dairy: #22303e; --k-eggs: #3a3520;
     --k-bakery: #372c20; --k-salad: #20372a; --k-other: #2a2a2a;
     --plate: rgba(255,255,255,.07); --plate-rim: rgba(255,255,255,.12); --pic-hi: 10%;
+    --sheen: rgba(255,255,255,.13); --lift-shadow: rgba(0,0,0,.5);
     --meal-b: #c98500; --meal-l: #199e70; --meal-d: #9085e9; --meal-s: #d55181;
     --cat-veg: #0ca30c; --cat-dairy: #3987e5; --cat-meat: #e66767; --cat-bakery: #9085e9; --cat-grain: #c98500; --cat-other: #5e6661;
     --cat-on-grain: #ffffff;
@@ -116,7 +119,7 @@ h1, h2, h3 { line-height: 1.2; letter-spacing: -.01em; }
 }
 .hero h1 { margin: 0 0 8px; font-size: clamp(26px, 4.5vw, 40px); font-weight: 800; max-width: 620px; }
 .hero p { margin: 0; color: var(--muted); max-width: 560px; font-size: 16px; }
-.hero-art { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); display: grid; grid-template-columns: repeat(3, 64px); gap: 10px; }
+.hero-art { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); display: grid; grid-template-columns: repeat(3, 64px); gap: 22px 10px; }
 .hero-art span { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); font-size: 32px; }
 .hero-art span:nth-child(2n) { transform: translateY(14px); }
 @media (max-width: 900px) { .hero-art { display: none; } }
@@ -808,3 +811,41 @@ a.bm { display: inline-block; margin-top: 6px; background: var(--primary); color
 .stat:hover, .day:not(.today):hover { border-color: color-mix(in srgb, var(--text) 20%, var(--line)); }
 :where(a, button, input, select, summary, [tabindex]):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+
+/* ============================================================
+   Живость при наведении — только крупные блоки с едой:
+   карточки рецептов, дни меню, «Сегодня», шапка планировщика, тарелка.
+   Только мышь (на телефоне наведения нет) и без «уменьшения движения» в системе.
+   ============================================================ */
+.pic::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 35%, var(--sheen) 50%, transparent 65%); transform: translateX(-130%); }
+@keyframes hero-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -8px; } }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  /* блюдо подпрыгивает на тарелке, тарелка чуть подрастает — пружинкой туда и обратно */
+  .pic > i, .pic::before { transition: transform .5s cubic-bezier(.34, 1.56, .64, 1), box-shadow .3s; }
+  .rcard:hover .pic > i, .meal:hover .pic > i, .td-meal:hover .pic > i { transform: scale(1.17) rotate(-8deg); }
+  .rcard:hover .pic::before, .meal:hover .pic::before, .td-meal:hover .pic::before { transform: scale(1.08);
+    box-shadow: 0 8px 18px rgba(0,0,0,.18), inset 0 0 0 2.5px var(--plate-rim), inset 0 0 0 5px color-mix(in srgb, var(--k) 30%, transparent); }
+  /* по плитке рецепта пробегает блик */
+  .rcard:hover .pic::after { transform: translateX(130%); transition: transform .9s cubic-bezier(.3, .7, .3, 1); }
+
+  /* большие карточки чуть приподнимаются */
+  .rcard { transition: transform .3s cubic-bezier(.2, .8, .2, 1), box-shadow .3s, border-color .2s; }
+  .rcard:hover { transform: translateY(-5px); box-shadow: 0 16px 36px var(--lift-shadow); border-color: color-mix(in srgb, var(--primary) 35%, var(--line)); }
+  .days .day { transition: transform .3s cubic-bezier(.2, .8, .2, 1), box-shadow .3s, border-color .15s; }
+  .days .day:hover { transform: translateY(-3px); box-shadow: 0 14px 32px var(--lift-shadow); }
+  .days .day.today:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 70%, transparent), 0 14px 32px var(--lift-shadow); }
+
+  /* шапка планировщика: еда покачивается волной, пока курсор над блоком */
+  .hero:hover .hero-art span { animation: hero-bob 1.8s ease-in-out infinite; }
+  .hero-art span:nth-child(2) { animation-delay: .15s; } .hero-art span:nth-child(3) { animation-delay: .3s; }
+  .hero-art span:nth-child(4) { animation-delay: .45s; } .hero-art span:nth-child(5) { animation-delay: .6s; } .hero-art span:nth-child(6) { animation-delay: .75s; }
+  .hero-art span { transition: scale .4s cubic-bezier(.34, 1.56, .64, 1); }
+  .hero-art span:hover { scale: 1.14; }
+
+  /* тарелка для похудения: части чуть расходятся */
+  .plate path, .plate text { transition: transform .5s cubic-bezier(.34, 1.56, .64, 1); }
+  .plate-card:hover .pl-veg, .plate-card:hover .t-veg { transform: translate(4px, 0); }
+  .plate-card:hover .pl-prot, .plate-card:hover .t-prot { transform: translate(-3px, -3px); }
+  .plate-card:hover .pl-carb, .plate-card:hover .t-carb { transform: translate(-3px, 3px); }
+}

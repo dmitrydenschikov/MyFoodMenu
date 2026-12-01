@@ -169,9 +169,9 @@
           <path d="M80 80 L80 14 A66 66 0 0 1 80 146 Z" class="pl-veg"/>
           <path d="M80 80 L80 146 A66 66 0 0 1 14 80 Z" class="pl-carb"/>
           <path d="M80 80 L14 80 A66 66 0 0 1 80 14 Z" class="pl-prot"/>
-          <text x="112" y="88" font-size="24" text-anchor="middle">🥦</text>
-          <text x="50" y="116" font-size="20" text-anchor="middle">🍚</text>
-          <text x="50" y="60" font-size="20" text-anchor="middle">🍗</text>
+          <text class="t-veg" x="112" y="88" font-size="24" text-anchor="middle">🥦</text>
+          <text class="t-carb" x="50" y="116" font-size="20" text-anchor="middle">🍚</text>
+          <text class="t-prot" x="50" y="60" font-size="20" text-anchor="middle">🍗</text>
         </svg>
         <ul class="plate-legend">
           <li><i class="pl-veg"></i><b>½ — овощи</b><small>свежие, тушёные, суп</small></li>
