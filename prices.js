@@ -4,7 +4,10 @@
   const { $, esc } = C;
   C.renderChrome('prices');
   const importRes = C.processImport();
-  if (importRes && !importRes.error && !importRes.legacy && importRes.store !== C.storeId) C.setActiveStore(importRes.store);
+  if (importRes && !importRes.error && !importRes.legacy) {
+    if (importRes.store !== C.storeId) C.setActiveStore(importRes.store);
+    C.updatePill(); // шапка нарисована до импорта — пересчитываем бюджет по новым ценам
+  }
 
   function render() {
     const st = C.activeStore();
@@ -25,7 +28,7 @@
     }
     if (saved) {
       const ev = C.evaluate(saved.ctx, saved.menu), B = saved.ctx.s.budget;
-      if (ev.cost > B) resHtml += `<div class="alert warn">Меню по ценам ${esc(st.gen)} стоит ${C.money(ev.cost)} — больше бюджета ${C.money(B)}. <a href="menu.html">Откройте меню</a> и нажмите «🔀 Другой вариант»: оно пересоберётся под эти цены и фасовки.</div>`;
+      if (ev.cost > B) resHtml += `<div class="alert warn">Меню по ценам ${esc(st.gen)} стоит ${C.money(ev.cost)} при бюджете ${C.money(B)} — <a href="menu.html">откройте меню</a> и нажмите «🔀 Другой вариант»: оно пересоберётся под эти цены и фасовки.</div>`;
     }
 
     const liveStores = window.STORES.filter((s) => s.live);
