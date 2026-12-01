@@ -626,6 +626,20 @@
     return 'javascript:' + encodeURIComponent(code);
   }
 
+  // Установка закладки: на компьютере кнопку перетаскивают на панель закладок,
+  // на телефоне копируют код и сохраняют его как закладку
+  const bmButtonHtml = () => `<a class="bm" href="${bookmarkletHref()}" data-bm title="Перетащите на панель закладок">🧺 Меню на неделю</a>`;
+  const bmPhoneHtml = () => `<details class="bm-phone"><summary>📱 Как добавить закладку на телефоне</summary>
+      <button type="button" class="btn btn-sm" data-bm-copy>📋 Скопировать код закладки</button>
+      <ol>
+        <li><b>Android, Chrome.</b> Добавьте любую страницу в закладки (☆), нажмите «Изменить», назовите закладку <b>Меню</b> и вставьте код вместо адреса. На сайте магазина наберите в адресной строке «Меню» и выберите закладку из подсказок.</li>
+        <li><b>iPhone, Safari.</b> «Поделиться» → «Добавить закладку». Затем «Закладки» → «Изменить» → откройте эту закладку, назовите <b>Меню</b> и вставьте код вместо адреса. На сайте магазина откройте закладки и нажмите «Меню».</li>
+      </ol></details>`;
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-bm]')) { e.preventDefault(); toast('Эту кнопку нужно перетащить на панель закладок, а нажимать — на сайте магазина'); return; }
+    if (e.target.closest('[data-bm-copy]')) copyText(bookmarkletHref()).then((ok) => toast(ok ? 'Код скопирован — сохраните его как закладку' : 'Не удалось скопировать'));
+  });
+
   // Сообщения от помощника на вкладке магазина
   const externalCbs = [];
   window.addEventListener('message', (e) => {
@@ -786,7 +800,7 @@
     buildContext, makeItem, evaluate, optimize, slotOptions, isLiked,
     saveMenu, loadMenu, generateMenu, dayStats, weekStats, shopRows, totalGrams, buyInfo,
     fmtAmount, fmtBuy, fmtFactor, levelBadge, timeBadge, dishPic, kindClass,
-    storeLink, liveOf, storeByOrigin, importPrices, processImport, cartList, bookmarkletHref, storePickerHtml, priceStatus,
+    storeLink, liveOf, storeByOrigin, importPrices, processImport, cartList, bookmarkletHref, storePickerHtml, priceStatus, bmButtonHtml, bmPhoneHtml,
     renderChrome, updatePill, openModal, closeModal, toast, recipeDetailHtml, copyText, onExternalChange,
   };
 })();

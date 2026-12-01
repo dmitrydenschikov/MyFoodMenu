@@ -48,11 +48,12 @@
         <p class="hint">Закладка, которая работает на сайтах ${liveStores.map((s) => esc(s.gen)).join(' и ')}: обновляет цены всех продуктов и кладёт список покупок в корзину. Работает в вашем браузере, от вашего имени; заказ оформляете вы.</p>
         ${location.protocol === 'file:' ? `<div class="alert warn">Сайт открыт как файл. Чтобы закладка работала, откройте его через GitHub Pages или локальный сервер (см. README).</div>` : ''}
         <ol class="edo-steps">
-          <li><b>①</b>Перетащите кнопку на панель закладок браузера (один раз):<br><a class="bm" href="${C.bookmarkletHref()}" id="bm">🧺 Меню на неделю</a>
+          <li><b>①</b>Перетащите кнопку на панель закладок браузера (один раз):<br>${C.bmButtonHtml()}
             <small class="bm-hint">Панели не видно? Ctrl+Shift+B (на Mac — ⌘+Shift+B).</small></li>
           <li><b>②</b>Откройте магазин: ${liveStores.map((s) => `<button class="link-btn go" data-open="${s.id}">${esc(s.label)} ↗</button>`).join(' · ')}</li>
           <li><b>③</b>Нажмите закладку на сайте магазина: «Обновить цены» — цены сами придут сюда; «Загрузить список» — товары лягут в корзину.</li>
         </ol>
+        ${C.bmPhoneHtml()}
         ${st.live ? `<div class="edo-stat">
           <button class="btn btn-sm" data-open="${st.id}">🔄 Открыть ${esc(st.acc)} и обновить цены</button>
           ${ps.n ? `<button class="link-btn" id="resetLive">Забыть цены ${esc(st.gen)}</button>` : ''}</div>` : ''}
@@ -79,7 +80,6 @@
     }
     html += `</tbody></table>`;
     $('#root').innerHTML = html;
-    $('#bm').addEventListener('click', (e) => { e.preventDefault(); C.toast('Эту кнопку нужно перетащить на панель закладок, а нажимать — на сайте магазина'); });
   }
 
   function openStore(id) {

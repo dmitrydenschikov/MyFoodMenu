@@ -651,3 +651,11 @@ a.bm { display: inline-block; margin-top: 6px; background: var(--primary); color
 .wlist { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .wlist span { font-size: 13px; background: var(--surface-2); border-radius: 999px; padding: 4px 6px 4px 10px; display: inline-flex; align-items: center; gap: 4px; }
 .wlist .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 0 4px; }
+
+/* ---------- закладка-помощник: инструкция для телефона ---------- */
+.bm-phone { margin-top: 10px; font-size: 13.5px; }
+.bm-phone summary { cursor: pointer; color: var(--primary); font-weight: 700; }
+.bm-phone .btn { margin-top: 10px; }
+.bm-phone ol { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 8px; color: var(--muted); }
+.bm-phone ol b { color: var(--text); }
+.cc-steps li a.bm { margin: 6px 0 2px; }
