@@ -2,18 +2,58 @@
   'use strict';
   const C = window.Core;
   const { $, esc, money } = C;
-  C.renderChrome('shop');
 
+  // ---------- вкладку открыл помощник на сайте магазина: передаём ему список и закрываемся ----------
+  if (location.hash.startsWith('#wm-send=')) {
+    const params = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, '', location.pathname);
+    const origin = params.get('o') || '';
+    const st = C.storeByOrigin(origin);
+    let ok = false;
+    if (st && st.id === params.get('wm-send') && window.opener) {
+      try { window.opener.postMessage({ wm: 1, type: 'list', list: C.cartList() }, origin); ok = true; } catch (e) { ok = false; }
+    }
+    document.body.innerHTML = `<main class="wrap"><div class="empty sent">
+      <div class="big">${ok ? '✅' : '⚠️'}</div>
+      <h2>${ok ? `Список покупок передан в ${esc(st.acc)}` : 'Не получилось передать список'}</h2>
+      <p>${ok ? 'Возвращайтесь во вкладку магазина — там уже подбираются товары. Эту вкладку можно закрыть.' : 'Откройте сайт магазина кнопкой «Собрать корзину» на странице покупок и нажмите закладку ещё раз.'}</p>
+      <a class="btn btn-lg" href="shopping.html">К списку покупок</a></div></main>`;
+    if (ok) setTimeout(() => { try { window.close(); } catch (e) { /* вкладку закроет пользователь */ } }, 1200);
+    return;
+  }
+
+  C.renderChrome('shop');
   let saved = C.loadMenu();
   let checked = C.store.get(C.LS.checked, {});
 
-  function linksHtml(ctx, p) {
-    const main = C.storeById(ctx.s.store);
-    const others = window.STORES.filter((s) => s !== main && ['yandex', 'google', 'edostavka'].includes(s.id));
+  function linksHtml(p) {
+    const st = C.activeStore();
     const live = C.liveOf(p.id);
-    const exact = live ? `<a class="main" href="${C.productUrl(live.pid)}" target="_blank" rel="noopener" title="Товар, по которому взята цена">🎯 ${esc(live.src.length > 38 ? live.src.slice(0, 38) + '…' : live.src)}</a>` : '';
-    return exact + `<a class="${exact ? '' : 'main'}" href="${esc(C.storeLink(main, p))}" target="_blank" rel="noopener">${esc(main.label)} ↗</a>` +
-      others.map((s) => `<a href="${esc(C.storeLink(s, p))}" target="_blank" rel="noopener">${esc(s.label)}</a>`).join('');
+    const exact = live && live.url ? `<a class="main" href="${esc(live.url)}" target="_blank" rel="noopener" title="Товар, по которому взята цена">🎯 ${esc(live.src.length > 38 ? live.src.slice(0, 38) + '…' : live.src)}</a>` : '';
+    return exact + `<a class="${exact ? '' : 'main'}" href="${esc(C.storeLink(st, p))}" target="_blank" rel="noopener">найти в ${esc(st.prep)} ↗</a>`;
+  }
+
+  function cartCtaHtml(toBuyCount) {
+    const st = C.activeStore();
+    if (!st.cart) {
+      return `<section class="cart-cta muted-cta"><div class="cc-head"><span class="store-logo" style="--c:${st.color};--ci:${st.ink || '#fff'}">${esc(st.letter)}</span>
+        <div><h2>${esc(st.label)}: заказ по ссылкам</h2><p>Сайт этого магазина не даёт положить список в корзину автоматически. Ищите продукты по ссылкам «найти» или скопируйте список. Автоматическая корзина есть у Е-доставки и Green.</p></div></div></section>`;
+    }
+    const ps = C.priceStatus();
+    return `<section class="cart-cta">
+      <div class="cc-head"><span class="store-logo" style="--c:${st.color};--ci:${st.ink || '#fff'}">${esc(st.letter)}</span>
+        <div><h2>Собрать корзину в ${esc(st.prep)}</h2>
+        <p>Помощник подберёт товары под ваш список (${toBuyCount} ${C.plural(toBuyCount, 'позиция', 'позиции', 'позиций')}) и положит их в корзину магазина. Заказ и оплату вы оформляете сами на сайте магазина.</p></div></div>
+      <ol class="cc-steps">
+        <li>Один раз добавьте закладку <a href="prices.html#helper">«🧺 Меню на неделю»</a></li>
+        <li>Нажмите кнопку ниже — откроется сайт ${esc(st.gen)}</li>
+        <li>Там нажмите закладку → проверьте список → «Добавить в корзину»</li>
+      </ol>
+      <div class="cc-actions">
+        <button class="btn btn-primary btn-lg" id="openStore">🛒 Открыть ${esc(st.acc)} и собрать корзину</button>
+        <small>${esc(st.cartNote || '')}${ps.n ? '' : ' · цены пока примерные — помощник там же обновит их'}</small>
+      </div>
+    </section>`;
   }
 
   function render() {
@@ -30,6 +70,7 @@
     const home = rows.filter((r) => r.home);
     const done = toBuy.filter((r) => checked[r.p.id]).length;
     const doneSum = toBuy.filter((r) => checked[r.p.id]).reduce((a, r) => a + r.b.cost, 0);
+    const ps = C.priceStatus();
 
     let html = `
       <div class="page-head">
@@ -40,6 +81,8 @@
           ${done ? '<button class="btn btn-ghost" id="uncheck">↺ Снять отметки</button>' : ''}
         </div>
       </div>
+      <div class="no-print store-line"><span class="muted">Магазин:</span>${C.storePickerHtml(true)}</div>
+      <div class="no-print">${cartCtaHtml(toBuy.length - done)}</div>
       <div class="shop-progress no-print">
         <b>${done} / ${toBuy.length}</b>
         <div class="bar"><i style="width:${toBuy.length ? done / toBuy.length * 100 : 0}%"></i></div>
@@ -55,14 +98,15 @@
       html += `<section class="shop-group"><h3><span class="ce">${window.CATEGORY_EMOJI[cat]}</span>${esc(label)}<small>${money(sum)}</small></h3>`;
       items.forEach((r) => {
         const left = r.b.buyG - r.g;
-        const leftTxt = !r.p.loose && left > (r.p.piece || 30) ? ` · останется ~${C.fmtAmount(r.p, left)}` : '';
+        const showLeft = r.p.loose ? r.b.stepKg > 0.1 && left >= 100 : left > (r.p.piece || 30);
+        const leftTxt = showLeft ? ` · останется ~${C.fmtAmount(r.p, left)}` : '';
         html += `<div class="item ${checked[r.p.id] ? 'done' : ''}">
           <input class="cb" type="checkbox" data-check="${r.p.id}" ${checked[r.p.id] ? 'checked' : ''} aria-label="Куплено">
           <span class="pe">${r.p.emoji}</span>
           <div><div class="iname">${esc(r.p.name)}</div>
             <div class="imeta">нужно ${C.fmtAmount(r.p, r.g)} · купить ${C.fmtBuy(r.p, r.b)}${leftTxt}</div></div>
           <div class="isum">${money(r.b.cost)}</div>
-          <div class="links">${linksHtml(ctx, r.p)}</div>
+          <div class="links">${linksHtml(r.p)}</div>
         </div>`;
       });
       html += `</section>`;
@@ -75,7 +119,12 @@
       });
       html += `</section>`;
     }
-    html += `</div><p class="footer">Цены ориентировочные. Актуальные можно подтянуть из Е-доставки на странице <a href="prices.html">«Цены»</a>.</p>`;
+    const priceNote = !ps.store.live
+      ? `Цены примерные: для ${esc(ps.store.gen)} они не обновляются автоматически, но их можно поправить на странице <a href="prices.html">«Магазин»</a>.`
+      : ps.n
+        ? `Цены ${esc(ps.store.gen)} на ${C.fmtDate(ps.at)} (${ps.n} из ${ps.total} продуктов), остальные примерные. Отмеченные «куплено» продукты в корзину не попадут.`
+        : `Цены примерные. Актуальные цены ${esc(ps.store.gen)} можно подтянуть на странице <a href="prices.html">«Магазин»</a>.`;
+    html += `</div><p class="footer">${priceNote}</p>`;
     $('#root').innerHTML = html;
   }
 
@@ -89,7 +138,7 @@
       if (!items.length) continue;
       txt += `${window.CATEGORY_EMOJI[cat]} ${label.toUpperCase()}\n`;
       items.forEach((r) => {
-        const q = r.p.loose ? `${r.b.qty.toFixed(1).replace('.', ',')} кг` : `${r.b.qty} уп.`;
+        const q = r.p.loose ? `${String(Math.round(r.b.qty * 100) / 100).replace('.', ',')} кг` : `${r.b.qty} уп.${r.b.packG ? ' по ' + C.fmtAmount(r.p, r.b.packG) : ''}`;
         txt += `${checked[r.p.id] ? '☑' : '☐'} ${r.p.name} — ${q} (~${money(r.b.cost)})\n`;
       });
       txt += '\n';
@@ -97,14 +146,29 @@
     C.copyText(txt).then((ok) => C.toast(ok ? 'Список скопирован — можно вставить в мессенджер' : 'Не удалось скопировать'));
   }
 
+  function openStore() {
+    const st = C.activeStore();
+    // Открываем без noopener: так помощник на сайте магазина сможет сразу получить список с этой страницы
+    const w = window.open(st.home, '_blank');
+    if (!w) { C.toast('Браузер не дал открыть новую вкладку — разрешите всплывающие окна'); return; }
+    C.toast(`Открыли ${st.acc}. Нажмите там закладку «🧺 Меню на неделю»`);
+  }
+
   $('#root').addEventListener('change', (e) => {
+    if (e.target.name === 'store') {
+      C.setActiveStore(e.target.value); saved = C.loadMenu(); C.updatePill(); render();
+      C.toast(`Магазин: ${C.activeStore().label}. Цены и ссылки обновлены`);
+      return;
+    }
     const id = e.target.dataset.check; if (!id) return;
     checked[id] = e.target.checked; C.store.set(C.LS.checked, checked);
     render();
   });
   $('#root').addEventListener('click', (e) => {
-    if (e.target.id === 'copy') copyList();
-    if (e.target.id === 'uncheck') { checked = {}; C.store.set(C.LS.checked, checked); render(); }
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'copy') copyList();
+    if (b.id === 'uncheck') { checked = {}; C.store.set(C.LS.checked, checked); render(); }
+    if (b.id === 'openStore') openStore();
   });
   C.onExternalChange(() => { saved = C.loadMenu(); checked = C.store.get(C.LS.checked, {}); C.updatePill(); render(); });
   render();

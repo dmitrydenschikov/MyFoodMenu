@@ -4,41 +4,58 @@
   const { $, esc } = C;
   C.renderChrome('prices');
   const importRes = C.processImport();
+  if (importRes && !importRes.error && !importRes.legacy && importRes.store !== C.storeId) C.setActiveStore(importRes.store);
 
   function render() {
+    const st = C.activeStore();
     const live = C.livePrices, manual = C.priceOverrides;
-    const total = window.PRODUCTS.length;
-    const have = window.PRODUCTS.filter((p) => live[p.id]).length;
-    const last = Math.max(0, ...Object.values(live).map((v) => v.at || 0));
+    const ps = C.priceStatus();
     const saved = C.loadMenu();
     let missing = [];
-    if (saved) {
+    if (saved && st.live) {
       const g = C.totalGrams(saved.ctx, saved.menu);
       missing = Object.keys(g).filter((id) => !saved.ctx.pantry.has(id) && !live[id]).map((id) => C.P[id]);
     }
-    const edost = C.storeById('edostavka');
+
     let resHtml = '';
     if (importRes) {
-      if (importRes.error) resHtml = `<div class="alert warn">Не удалось прочитать данные из Е-доставки.</div>`;
-      else if (importRes.updated.length) resHtml = `<div class="alert ok">✅ Со страницы получено товаров: ${importRes.total}. Обновлены цены: <b>${importRes.updated.map((id) => esc(C.shortName(C.P[id]))).join(', ')}</b>.</div>`;
-      else resHtml = `<div class="alert warn">Со страницы получено товаров: ${importRes.total}, но ни один не подошёл к продуктам из базы. Откройте поиск конкретного продукта.</div>`;
+      if (importRes.legacy) resHtml = `<div class="alert warn">Эта закладка устарела. Перетащите на панель закладок новую кнопку «🧺 Меню на неделю» ниже — она умеет сама обновлять все цены и собирать корзину.</div>`;
+      else if (importRes.error) resHtml = `<div class="alert warn">Не удалось прочитать цены из ссылки.</div>`;
+      else resHtml = `<div class="alert ok">✅ Цены ${esc(C.storeById(importRes.store).gen)} обновлены: ${importRes.updated.length} ${C.plural(importRes.updated.length, 'продукт', 'продукта', 'продуктов')}.</div>`;
+    }
+    if (saved) {
+      const ev = C.evaluate(saved.ctx, saved.menu), B = saved.ctx.s.budget;
+      if (ev.cost > B) resHtml += `<div class="alert warn">Меню по ценам ${esc(st.gen)} стоит ${C.money(ev.cost)} — больше бюджета ${C.money(B)}. <a href="menu.html">Откройте меню</a> и нажмите «🔀 Другой вариант»: оно пересоберётся под эти цены и фасовки.</div>`;
     }
 
+    const liveStores = window.STORES.filter((s) => s.live);
     let html = `
-      <div class="page-head"><div><h1>Цены</h1><p>Приоритет: ваша ручная правка → цена из Е-доставки → примерная цена. Всё хранится только в этом браузере.</p></div></div>
+      <div class="page-head"><div><h1>Магазин и цены</h1><p>Выберите, где заказываете продукты: меню и бюджет считаются по ценам этого магазина, а список покупок можно переложить в его корзину. Всё хранится только в этом браузере.</p></div></div>
       ${resHtml}
-      <section class="edo-panel">
-        <h2>🔄 Актуальные цены из Е-доставки</h2>
-        ${location.protocol === 'file:' ? `<div class="alert warn">Сайт открыт как файл. Чтобы закладка работала, запустите его через локальный сервер (см. README) или GitHub Pages.</div>` : ''}
-        <ol class="edo-steps">
-          <li><b>①</b>Перетащите кнопку на панель закладок браузера:<br><a class="bm" href="${C.bookmarkletHref()}" id="bm">📥 Цены → Меню</a></li>
-          <li><b>②</b>Откройте на <a href="https://edostavka.by" target="_blank" rel="noopener">edostavka.by</a> поиск или раздел каталога. Ссылки «найти ↗» ниже ведут прямо на поиск.</li>
-          <li><b>③</b>Нажмите закладку — эта страница откроется и подхватит цены подходящих товаров.</li>
-        </ol>
-        <div class="edo-stat"><span>Обновлено: <b>${have}</b> из ${total} продуктов${last ? ' · последнее — ' + C.fmtDate(last) : ''}</span>
-          ${have ? `<button class="link-btn" id="resetLive">Забыть цены Е-доставки</button>` : ''}</div>
-        ${missing.length ? `<div class="edo-missing">Для вашего списка покупок ещё нет цен: ${missing.map((p) => `<a href="${esc(C.storeLink(edost, p))}" target="_blank" rel="noopener">${esc(C.shortName(p))}</a>`).join(', ')}</div>` : ''}
+      <section class="card" style="margin-bottom:16px">
+        <h2 class="card-title">Где заказываете</h2>
+        ${C.storePickerHtml()}
+        <p class="hint" style="margin:10px 0 0">${st.live
+          ? `Цены ${esc(st.gen)}: ${ps.n ? `<b>${ps.n} из ${ps.total}</b> продуктов, обновлены ${C.fmtDate(ps.at)}` : '<b>ещё не загружались</b> — сейчас используются примерные.'}`
+          : `Для ${esc(st.gen)} цены автоматически не загружаются — используются примерные, их можно поправить в таблице ниже.`}</p>
       </section>
+
+      <section class="edo-panel" id="helper">
+        <h2>🧺 Помощник для магазина</h2>
+        <p class="hint">Закладка, которая работает на сайтах ${liveStores.map((s) => esc(s.gen)).join(' и ')}: обновляет цены всех продуктов и кладёт список покупок в корзину. Работает в вашем браузере, от вашего имени; заказ оформляете вы.</p>
+        ${location.protocol === 'file:' ? `<div class="alert warn">Сайт открыт как файл. Чтобы закладка работала, откройте его через GitHub Pages или локальный сервер (см. README).</div>` : ''}
+        <ol class="edo-steps">
+          <li><b>①</b>Перетащите кнопку на панель закладок браузера (один раз):<br><a class="bm" href="${C.bookmarkletHref()}" id="bm">🧺 Меню на неделю</a>
+            <small class="bm-hint">Панели не видно? Ctrl+Shift+B (на Mac — ⌘+Shift+B).</small></li>
+          <li><b>②</b>Откройте магазин: ${liveStores.map((s) => `<button class="link-btn go" data-open="${s.id}">${esc(s.label)} ↗</button>`).join(' · ')}</li>
+          <li><b>③</b>Нажмите закладку на сайте магазина: «Обновить цены» — цены сами придут сюда; «Загрузить список» — товары лягут в корзину.</li>
+        </ol>
+        ${st.live ? `<div class="edo-stat">
+          <button class="btn btn-sm" data-open="${st.id}">🔄 Открыть ${esc(st.acc)} и обновить цены</button>
+          ${ps.n ? `<button class="link-btn" id="resetLive">Забыть цены ${esc(st.gen)}</button>` : ''}</div>` : ''}
+        ${missing.length ? `<div class="edo-missing">Для вашего списка покупок ещё нет цен ${esc(st.gen)}: ${missing.map((p) => `<a href="${esc(C.storeLink(st, p))}" target="_blank" rel="noopener">${esc(C.shortName(p))}</a>`).join(', ')}</div>` : ''}
+      </section>
+
       <div class="toolbar" style="margin-bottom:12px">${Object.keys(manual).length ? `<button class="btn btn-sm" id="resetManual">↺ Сбросить ручные правки (${Object.keys(manual).length})</button>` : ''}</div>
       <table class="price-table"><thead><tr><th>Продукт</th><th class="hide-m">Единица</th><th>Цена, р.</th><th>Источник</th></tr></thead><tbody>`;
     for (const [cat, label] of Object.entries(window.CATEGORIES)) {
@@ -48,8 +65,10 @@
         const lv = live[p.id];
         let src;
         if (manual[p.id] != null) src = `<span class="src manual">✏️ вручную</span>`;
-        else if (lv) src = `<a class="src live" href="${C.productUrl(lv.pid)}" target="_blank" rel="noopener" title="Подходящих товаров: ${lv.n}">Е-доставка, ${C.fmtDate(lv.at)} ↗</a><div class="src-name">${esc(lv.src)}</div>`;
-        else src = `<span class="src">примерная</span> · <a href="${esc(C.storeLink(edost, p))}" target="_blank" rel="noopener">найти ↗</a>`;
+        else if (lv) {
+          const name = `${esc(st.label)}, ${C.fmtDate(lv.at)}`;
+          src = (lv.url ? `<a class="src live" href="${esc(lv.url)}" target="_blank" rel="noopener" title="Подходящих товаров: ${lv.n}">${name} ↗</a>` : `<span class="src live">${name}</span>`) + `<div class="src-name">${esc(lv.src)}</div>`;
+        } else src = `<span class="src">примерная</span> · <a href="${esc(C.storeLink(st, p))}" target="_blank" rel="noopener">найти ↗</a>`;
         html += `<tr><td>${p.emoji} ${esc(p.name)}</td><td class="hide-m">${unit}</td>
           <td><input type="number" step="0.05" min="0" inputmode="decimal" data-price="${p.id}" value="${p.price}" class="${manual[p.id] != null ? 'changed' : lv ? 'live' : ''}"></td>
           <td>${src}</td></tr>`;
@@ -57,10 +76,20 @@
     }
     html += `</tbody></table>`;
     $('#root').innerHTML = html;
-    $('#bm').addEventListener('click', (e) => { e.preventDefault(); C.toast('Эту кнопку нужно перетащить на панель закладок, а нажимать — на сайте Е-доставки'); });
+    $('#bm').addEventListener('click', (e) => { e.preventDefault(); C.toast('Эту кнопку нужно перетащить на панель закладок, а нажимать — на сайте магазина'); });
+  }
+
+  function openStore(id) {
+    const st = C.storeById(id);
+    if (id !== C.storeId) { C.setActiveStore(id); C.updatePill(); render(); }
+    // без noopener: помощник на сайте магазина пришлёт цены прямо в эту вкладку
+    const w = window.open(st.home, '_blank');
+    if (!w) C.toast('Браузер не дал открыть новую вкладку — разрешите всплывающие окна');
+    else C.toast(`Открыли ${st.acc}. Нажмите там закладку «🧺 Меню на неделю» → «Обновить цены»`);
   }
 
   $('#root').addEventListener('change', (e) => {
+    if (e.target.name === 'store') { C.setActiveStore(e.target.value); C.updatePill(); render(); C.toast(`Магазин: ${C.activeStore().label}`); return; }
     const id = e.target.dataset.price; if (!id) return;
     const v = parseFloat(String(e.target.value).replace(',', '.'));
     if (!(v >= 0)) return;
@@ -69,11 +98,14 @@
     C.toast('Цена сохранена');
   });
   $('#root').addEventListener('click', (e) => {
-    if (e.target.id === 'resetLive') { C.clearLive(); C.updatePill(); render(); C.toast('Цены Е-доставки удалены'); }
-    if (e.target.id === 'resetManual') { C.clearOverrides(); C.updatePill(); render(); C.toast('Ручные правки сброшены'); }
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.open) openStore(t.dataset.open);
+    if (t.id === 'resetLive') { const l = C.activeStore().gen; C.clearLive(); C.updatePill(); render(); C.toast(`Цены ${l} удалены`); }
+    if (t.id === 'resetManual') { C.clearOverrides(); C.updatePill(); render(); C.toast('Ручные правки сброшены'); }
   });
-  window.addEventListener('hashchange', () => { location.reload(); });
+  window.addEventListener('hashchange', () => { if (location.hash.startsWith('#import=')) location.reload(); });
   C.onExternalChange(() => { C.updatePill(); render(); });
   render();
-  if (importRes && !importRes.error) C.toast(importRes.updated.length ? `Обновлено цен: ${importRes.updated.length}` : 'Подходящих товаров не найдено');
+  if (location.hash === '#helper') { const h = $('#helper'); if (h) h.scrollIntoView({ block: 'start' }); }
+  if (importRes && !importRes.error && !importRes.legacy) C.toast(`Обновлено цен: ${importRes.updated.length}`);
 })();

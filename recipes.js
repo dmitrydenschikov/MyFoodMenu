@@ -13,7 +13,7 @@
 
   $('#root').innerHTML = `
     <div class="page-head"><div><h1>Рецепты</h1>
-      <p>${window.RECIPES.length} простых домашних блюд из продуктов, которые есть в любом Евроопте. Нажмите на карточку — увидите продукты, шаги и сможете поставить блюдо в меню.</p></div></div>
+      <p>${window.RECIPES.length} простых домашних блюд из продуктов, которые есть в любом супермаркете. Нажмите на карточку — увидите продукты, шаги и сможете поставить блюдо в меню.</p></div></div>
     <div class="card" style="margin-bottom:16px">
       <div class="filters">
         <div class="search"><input class="input" id="q" placeholder="Найти блюдо или продукт: гречка, курица…" autocomplete="off"></div>

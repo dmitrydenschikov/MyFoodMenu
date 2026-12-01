@@ -23,7 +23,8 @@
   const LS = {
     settings: 'weekmenu_settings_v1',
     prices: 'weekmenu_prices_v1',
-    live: 'weekmenu_edostavka_v1',
+    live: 'weekmenu_live_v2',          // { магазин: { продукт: цена } }
+    liveOld: 'weekmenu_edostavka_v1',  // старый формат: только Е-доставка
     checked: 'weekmenu_checked_v1',
     menu: 'weekmenu_menu_v2',
   };
@@ -47,23 +48,65 @@
   const P = {};
   window.PRODUCTS.forEach((p) => { p.basePrice = p.price; p.emoji = (window.PRODUCT_EMOJI || {})[p.id] || '🛒'; P[p.id] = p; });
 
+  // ---------- магазины ----------
+  const STORE_IDS = window.STORES.map((s) => s.id);
+  const storeById = (id) => window.STORES.find((s) => s.id === id) || window.STORES[0];
+  const validStore = (id) => (STORE_IDS.includes(id) ? id : STORE_IDS[0]);
+  let curStore = validStore((store.get(LS.settings, {}) || {}).store);
+  const activeStore = () => storeById(curStore);
+
+  // ---------- цены: ручная правка → цена выбранного магазина → примерная ----------
+  function loadLive() {
+    let all = store.get(LS.live, null);
+    if (!all) { // перенос цен из прежней версии сайта (там была только Е-доставка)
+      all = {};
+      const old = store.get(LS.liveOld, null);
+      if (old && typeof old === 'object') {
+        all.edostavka = {};
+        Object.entries(old).forEach(([id, v]) => {
+          if (P[id] && v && v.price > 0) all.edostavka[id] = Object.assign({}, v, { url: v.pid ? 'https://edostavka.by/product/' + encodeURIComponent(v.pid) : '' });
+        });
+        store.set(LS.live, all);
+      }
+    }
+    return all && typeof all === 'object' ? all : {};
+  }
   let priceOverrides = store.get(LS.prices, {});
-  let livePrices = store.get(LS.live, {});
+  let allLive = loadLive();
+  const liveFor = (st) => allLive[st || curStore] || {};
   function applyPrices() {
+    const live = liveFor(curStore);
     window.PRODUCTS.forEach((p) => {
-      const live = livePrices[p.id];
-      p.autoPrice = live ? live.price : p.basePrice;
-      p.price = priceOverrides[p.id] != null ? priceOverrides[p.id] : p.autoPrice;
+      const lv = live[p.id];
+      const manual = priceOverrides[p.id] != null;
+      p.autoPrice = lv ? lv.price : p.basePrice;
+      p.price = manual ? priceOverrides[p.id] : p.autoPrice;
+      p.buy = !manual && lv && lv.buy ? lv.buy : null; // как продаётся в выбранном магазине
     });
   }
   applyPrices();
-  function reloadPrices() { priceOverrides = store.get(LS.prices, {}); livePrices = store.get(LS.live, {}); applyPrices(); }
+  function reloadPrices() {
+    priceOverrides = store.get(LS.prices, {});
+    allLive = loadLive();
+    curStore = validStore((store.get(LS.settings, {}) || {}).store);
+    applyPrices();
+  }
   function setPrice(id, v) {
     if (Math.abs(v - P[id].autoPrice) < 1e-9) delete priceOverrides[id]; else priceOverrides[id] = v;
     store.set(LS.prices, priceOverrides); applyPrices();
   }
   function clearOverrides() { priceOverrides = {}; store.set(LS.prices, priceOverrides); applyPrices(); }
-  function clearLive() { livePrices = {}; store.set(LS.live, livePrices); applyPrices(); }
+  function clearLive(st) { delete allLive[st || curStore]; store.set(LS.live, allLive); applyPrices(); }
+  // Выбор магазина: цены и ссылки переключаются сразу, меню пересчитывается по новым ценам
+  function setActiveStore(id) {
+    if (!STORE_IDS.includes(id)) return;
+    curStore = id;
+    const s = Object.assign({}, DEFAULT_SETTINGS, store.get(LS.settings, {}), { store: id });
+    store.set(LS.settings, s);
+    const m = store.get(LS.menu, null);
+    if (m && m.s) { m.s.store = id; store.set(LS.menu, m); }
+    applyPrices();
+  }
 
   // ---------- рецепты ----------
   const R = {};
@@ -89,7 +132,11 @@
   }
 
   // ---------- настройки ----------
-  function loadSettings() { return Object.assign({}, DEFAULT_SETTINGS, store.get(LS.settings, {})); }
+  function loadSettings() {
+    const s = Object.assign({}, DEFAULT_SETTINGS, store.get(LS.settings, {}));
+    s.store = validStore(s.store);
+    return s;
+  }
   function saveSettings(s) { store.set(LS.settings, s); }
 
   // ---------- калории ----------
@@ -153,13 +200,19 @@
     });
     return grams;
   }
+  // Сколько купить: по фасовке выбранного магазина, если она известна, иначе по нашей базе
   function buyInfo(p, grams) {
     if (p.loose) {
-      const kg = Math.ceil(grams / 100 - 1e-9) / 10;
-      return { qty: kg, cost: kg * p.price, buyG: kg * 1000 };
+      const step = p.buy && p.buy.stepKg > 0 ? p.buy.stepKg : 0.1;
+      const n = Math.max(1, Math.ceil(grams / 1000 / step - (step > 0.1 ? 0.03 : 1e-9)));
+      const kg = Math.round(n * step * 1000) / 1000;
+      return { qty: kg, cost: kg * p.price, buyG: kg * 1000, stepKg: step };
     }
-    const packs = Math.max(1, Math.ceil(grams / p.pack - 0.03));
-    return { qty: packs, cost: packs * p.price, buyG: packs * p.pack };
+    const own = p.buy && p.buy.packG > 0;
+    const packG = own ? p.buy.packG : p.pack;
+    const packPrice = own ? p.buy.packPrice : p.price;
+    const packs = Math.max(1, Math.ceil(grams / packG - 0.03));
+    return { qty: packs, cost: packs * packPrice, buyG: packs * packG, packG: own ? packG : 0, packPrice };
   }
   const isLiked = (ctx, r) => ctx.likes.size > 0 && (r.kind.some((k) => ctx.likes.has(k)) || [...ctx.likes].some((l) => r.allTags.has(l)));
 
@@ -295,8 +348,8 @@
     return g >= 1000 ? big(g, 'кг') : Math.ceil(g / 10) * 10 + ' г';
   }
   function fmtBuy(p, b) {
-    if (p.loose) return `${b.qty.toFixed(1).replace('.', ',')} кг × ${money(p.price)}/кг`;
-    return `${b.qty} уп. × ${money(p.price)}`;
+    if (p.loose) return `${String(Math.round(b.qty * 100) / 100).replace('.', ',')} кг × ${money(p.price)}/кг`;
+    return `${b.qty} уп.${b.packG ? ' по ' + fmtAmount(p, b.packG) : ''} × ${money(b.packPrice)}`;
   }
   const fmtFactor = (f) => '×' + f.toFixed(2).replace(/0$/, '').replace('.', ',');
 
@@ -309,95 +362,113 @@
   const dishPic = (r, size = '') => `<span class="pic ${kindClass(r)} ${size}" aria-hidden="true">${r.emoji}</span>`;
 
   // ---------- ссылки на магазины ----------
-  const storeLink = (st, p) => st.url.replace('{q}', encodeURIComponent(p.q || shortName(p)));
-  const storeById = (id) => window.STORES.find((s) => s.id === id) || window.STORES[0];
-  const liveOf = (id) => livePrices[id];
-  const productUrl = (pid) => `https://edostavka.by/product/${encodeURIComponent(pid)}`;
+  const queryFor = (st, p) => (((window.STORE_QUERIES || {})[st.id] || {})[p.id]) || p.q || shortName(p);
+  const storeLink = (st, p) => (st.search ? st.search.replace('{q}', encodeURIComponent(queryFor(st, p))) : st.home);
+  const liveOf = (id, st) => liveFor(st)[id];
+  // Магазин по адресу страницы (для сообщений от помощника на сайте магазина)
+  function storeByOrigin(origin) {
+    try {
+      const u = new URL(origin);
+      if (u.protocol !== 'https:') return null;
+      const h = u.hostname.replace(/^www\./, '');
+      return window.STORES.find((st) => st.live && (h === st.host || h.endsWith('.' + st.host))) || null;
+    } catch (e) { return null; }
+  }
+  function safeStoreUrl(st, url) {
+    try { const u = new URL(url); const h = u.hostname.replace(/^www\./, ''); return u.protocol === 'https:' && (h === st.host || h.endsWith('.' + st.host)) ? u.href : ''; } catch (e) { return ''; }
+  }
 
   // ============================================================
-  //  Импорт цен с Е-доставки (данные приносит закладка из браузера)
-  //  Товар: [productId, название, цена, цена за кг/л, на развес(1/0), в наличии(1/0)]
+  //  Цены из магазина. Их приносит помощник с сайта магазина (connector.js):
+  //  { продукт: { price — в единицах нашей базы, src — название товара, pid, url, n — сколько товаров подошло } }
   // ============================================================
-  const norm = (s) => String(s).toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
-  function edoPerUnit(item, prod) {
-    const [, name, price, measure, byWeight] = item;
-    if (!(price > 0)) return null;
-    if (prod.piece) {
-      const m = name.match(/(\d+)\s*шт/);
-      const n = m ? +m[1] : 10;
-      return n > 0 ? price / n * 10 : null;
-    }
-    if (byWeight) return price;
-    if (measure > 0) return measure;
-    const m = norm(name).match(/(\d+(?:[.,]\d+)?)\s*(кг|гр|г|л|мл)(?![а-я])/);
-    if (m) {
-      const v = parseFloat(m[1].replace(',', '.'));
-      const kg = (m[2] === 'кг' || m[2] === 'л') ? v : v / 1000;
-      if (kg > 0) return price / kg;
-    }
-    return null;
-  }
-  function edoToOurPrice(prod, perUnit) {
-    if (prod.piece) return perUnit * (prod.pack / prod.piece) / 10;
-    if (prod.loose || prod.liquid) return perUnit; // за кг / наши жидкости — 1 л
-    return perUnit * prod.pack / 1000;
-  }
-  function importEdostavka(items) {
-    const rules = window.EDO_RULES || {};
-    const updated = [];
-    window.PRODUCTS.forEach((prod) => {
-      const rule = rules[prod.id];
-      if (!rule) return;
-      const ms = rule.m.map((s) => new RegExp(s));
-      const x = rule.x ? new RegExp(rule.x) : null;
-      const cands = [];
-      items.forEach((it) => {
-        if (!Array.isArray(it) || it[5] === 0) return;
-        const n = norm(it[1]);
-        if (!ms.every((re) => re.test(n)) || (x && x.test(n))) return;
-        if (/\d\s*[хx×]\s*\d/.test(n)) return; // порционные пакетики
-        const per = edoPerUnit(it, prod);
-        if (per == null) return;
-        const our = edoToOurPrice(prod, per);
-        const ratio = our / prod.basePrice;
-        if (ratio > 2.6 || ratio < 0.4) return; // явно не тот товар / фасовка
-        cands.push({ it, our });
-      });
-      if (!cands.length) return;
-      cands.sort((a, b) => a.our - b.our);
-      const pick = cands[Math.floor((cands.length - 1) * 0.25)]; // «недорогой, но типичный»
-      livePrices[prod.id] = { price: Math.round(pick.our * 100) / 100, src: pick.it[1].replace(/,\s*$/, ''), pid: pick.it[0], n: cands.length, at: Date.now() };
-      updated.push(prod.id);
+  function importPrices(storeId, items, at) {
+    const st = window.STORES.find((x) => x.id === storeId && x.live);
+    if (!st || !items || typeof items !== 'object') throw new Error('bad payload');
+    const t = +at > 0 ? Math.min(+at, Date.now()) : Date.now();
+    const next = {};
+    Object.entries(items).forEach(([id, v]) => {
+      const p = P[id];
+      if (!p || !v || typeof v !== 'object') return;
+      const price = +v.price;
+      if (!(price > 0 && price < 1000) || price / p.basePrice > 5) return;
+      next[id] = { price: Math.round(price * 100) / 100, src: String(v.src || '').slice(0, 160), pid: String(v.pid || '').slice(0, 40), url: safeStoreUrl(st, v.url), n: Math.max(1, Math.round(+v.n || 1)), at: t };
+      const b = v.buy;
+      if (b && p.loose && +b.stepKg > 0 && +b.stepKg <= 10) next[id].buy = { stepKg: +b.stepKg };
+      else if (b && !p.loose && +b.packG > 0 && +b.packG <= 20000 && +b.packPrice > 0 && +b.packPrice < 1000) next[id].buy = { packG: Math.round(+b.packG), packPrice: Math.round(+b.packPrice * 100) / 100 };
     });
-    store.set(LS.live, livePrices);
-    applyPrices();
-    return updated;
+    const updated = Object.keys(next);
+    if (updated.length) { allLive[storeId] = Object.assign({}, allLive[storeId], next); store.set(LS.live, allLive); applyPrices(); }
+    return { store: storeId, updated };
   }
   function processImport() {
     const h = location.hash;
     if (!h.startsWith('#import=')) return null;
     history.replaceState(null, '', location.pathname + location.search);
     try {
-      const items = JSON.parse(decodeURIComponent(h.slice(8)));
-      if (!Array.isArray(items)) throw new Error('bad');
-      return { total: items.length, updated: importEdostavka(items) };
+      const data = JSON.parse(decodeURIComponent(h.slice(8)));
+      if (Array.isArray(data)) return { legacy: true };
+      if (!data || data.v !== 2) throw new Error('bad');
+      const res = importPrices(data.store, data.items, data.at);
+      return Object.assign(res, { total: Object.keys(data.items || {}).length });
     } catch (e) { return { error: true }; }
   }
+
+  // Список покупок для корзины магазина: что купить (без запасов дома и уже купленного), в граммах
+  function cartList() {
+    const saved = loadMenu();
+    if (!saved) return null;
+    const checked = store.get(LS.checked, {});
+    const grams = totalGrams(saved.ctx, saved.menu);
+    const items = Object.entries(grams)
+      .filter(([id, g]) => g > 0 && !saved.ctx.pantry.has(id) && !checked[id])
+      .map(([id, g]) => ({ id, g: Math.round(g) }));
+    return { items, people: saved.ctx.s.people, budget: saved.ctx.s.budget, at: saved.at };
+  }
+
+  // Карточки выбора магазина (планировщик, «Магазин», «Покупки»)
+  function storePickerHtml(compact) {
+    return `<div class="store-cards${compact ? ' compact' : ''}" role="radiogroup" aria-label="Магазин">` + window.STORES.map((st) => `
+      <label class="store-card"><input type="radio" name="store" value="${st.id}" ${st.id === curStore ? 'checked' : ''}>
+        <div><span class="store-logo" style="--c:${st.color};--ci:${st.ink || '#fff'}">${esc(st.letter)}</span>
+          <span class="sc-t"><b>${esc(st.label)}</b><small>${st.cart ? 'цены и корзина' : 'только ссылки'}</small></span></div></label>`).join('') + `</div>`;
+  }
+  // Насколько свежие цены выбранного магазина
+  function priceStatus(st) {
+    const id = st || curStore;
+    const live = liveFor(id);
+    const n = Object.keys(live).filter((k) => P[k]).length;
+    const at = Math.max(0, ...Object.values(live).map((v) => v.at || 0));
+    return { n, total: window.PRODUCTS.length, at, store: storeById(id) };
+  }
+
+  // Закладка: подгружает помощника connector.js с этого сайта на открытую вкладку магазина
   function bookmarkletHref() {
-    const target = new URL('prices.html', location.href).href.replace(/#.*$/, '');
-    const code = `(function(){var T=${JSON.stringify(target)};` +
-      `if(!/(^|\\.)edostavka\\.by$/.test(location.hostname)){alert('Откройте страницу Е-доставки (поиск, раздел каталога или товар) и нажмите эту закладку там.');return}` +
-      `var pp=null;try{var r=window.next.router;pp=r.components[r.route].props.pageProps}catch(e){}` +
-      `if(!pp){try{pp=JSON.parse(document.getElementById('__NEXT_DATA__').textContent).props.pageProps}catch(e){}}` +
-      `var out=[],seen={};(function w(o,d){if(!o||typeof o!=='object'||d>8)return;if(Array.isArray(o)){for(var i=0;i<o.length;i++)w(o[i],d+1);return}` +
-      `if(o.productId&&o.productName&&o.price&&typeof o.price==='object'){if(!seen[o.productId]){seen[o.productId]=1;` +
-      `out.push([o.productId,o.productName,o.price.discountedPrice||o.price.basePrice,parseFloat(o.price.measurePrice)||0,o.soldByWeight?1:0,o.restInformation&&o.restInformation.isAvailable===false?0:1])}return}` +
-      `for(var k in o)w(o[k],d+1)})(pp,0);` +
-      `if(!out.length){alert('На этой странице не найдено товаров. Откройте поиск или раздел каталога.');return}` +
-      `var win=window.open(T+'#import='+encodeURIComponent(JSON.stringify(out)),'weekmenu');` +
-      `if(!win)alert('Браузер заблокировал новое окно. Разрешите всплывающие окна для edostavka.by.')})();`;
+    const src = new URL('connector.js', location.href).href.replace(/[?#].*$/, '');
+    const code = `(function(){var s=document.createElement('script');s.src=${JSON.stringify(src)}+'?v='+Date.now();` +
+      `s.onerror=function(){alert('Не удалось загрузить помощника «Меню на неделю». Проверьте интернет и попробуйте ещё раз.')};` +
+      `document.documentElement.appendChild(s)})();`;
     return 'javascript:' + encodeURIComponent(code);
   }
+
+  // Сообщения от помощника на вкладке магазина
+  const externalCbs = [];
+  window.addEventListener('message', (e) => {
+    const st = storeByOrigin(e.origin);
+    const d = e.data;
+    if (!st || !d || d.wm !== 1) return;
+    if (d.type === 'hello') {
+      try { e.source.postMessage({ wm: 1, type: 'list', list: cartList() }, e.origin); } catch (x) { /* вкладка закрыта */ }
+    }
+    if (d.type === 'prices' && d.store === st.id) {
+      let res;
+      try { res = importPrices(st.id, d.items, d.at); } catch (x) { return; }
+      try { e.source.postMessage({ wm: 1, type: 'prices-ok', updated: res.updated.length }, e.origin); } catch (x) { /* ничего */ }
+      externalCbs.forEach((cb) => cb(LS.live));
+      updatePill();
+      toast(`Цены ${st.gen} обновлены: ${res.updated.length} ${plural(res.updated.length, 'продукт', 'продукта', 'продуктов')}`);
+    }
+  });
 
   // ============================================================
   //  Общие элементы интерфейса
@@ -407,7 +478,7 @@
     { id: 'menu', href: 'menu.html', icon: '📅', label: 'Меню' },
     { id: 'shop', href: 'shopping.html', icon: '🛒', label: 'Покупки' },
     { id: 'recipes', href: 'recipes.html', icon: '📖', label: 'Рецепты' },
-    { id: 'prices', href: 'prices.html', icon: '💰', label: 'Цены' },
+    { id: 'prices', href: 'prices.html', icon: '🏪', label: 'Магазин' },
   ];
 
   function pillHtml() {
@@ -516,10 +587,11 @@
     return ok;
   }
 
-  // Синхронизация между вкладками
+  // Синхронизация между вкладками и с помощником на сайте магазина
   function onExternalChange(cb) {
+    externalCbs.push(cb);
     window.addEventListener('storage', (e) => {
-      if (![LS.live, LS.prices, LS.menu, LS.checked].includes(e.key)) return;
+      if (![LS.live, LS.prices, LS.menu, LS.checked, LS.settings].includes(e.key)) return;
       reloadPrices(); cb(e.key);
     });
   }
@@ -527,14 +599,13 @@
   window.Core = {
     $, $$, esc, money, clamp, shortName, fmtDate, plural, store, LS,
     DAYS, DAYS_SHORT, MEAL_NAMES, MEAL_ICONS, MEAL_ORDER, TYPICAL_PANTRY, DEFAULT_SETTINGS,
-    P, R, applyPrices, reloadPrices, setPrice, clearOverrides, clearLive,
-    get priceOverrides() { return priceOverrides; }, get livePrices() { return livePrices; },
+    P, R, applyPrices, reloadPrices, setPrice, clearOverrides, clearLive, setActiveStore, activeStore, storeById, liveFor,
+    get priceOverrides() { return priceOverrides; }, get livePrices() { return liveFor(curStore); }, get storeId() { return curStore; },
     portionCost, loadSettings, saveSettings, calcKcal, bmiLabel, targetKcal,
     buildContext, makeItem, evaluate, optimize, slotOptions, isLiked,
     saveMenu, loadMenu, generateMenu, dayStats, weekStats, shopRows, totalGrams, buyInfo,
     fmtAmount, fmtBuy, fmtFactor, levelBadge, timeBadge, dishPic, kindClass,
-    storeLink, storeById, liveOf, productUrl,
-    importEdostavka, processImport, bookmarkletHref,
+    storeLink, liveOf, storeByOrigin, importPrices, processImport, cartList, bookmarkletHref, storePickerHtml, priceStatus,
     renderChrome, updatePill, openModal, closeModal, toast, recipeDetailHtml, copyText, onExternalChange,
   };
 })();

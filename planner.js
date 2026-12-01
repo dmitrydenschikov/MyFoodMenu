@@ -5,7 +5,7 @@
   C.renderChrome('planner');
 
   // ---------- построение формы ----------
-  $('#store').innerHTML = window.STORES.map((s) => `<option value="${s.id}">${esc(s.label)}</option>`).join('');
+  $('#stores').innerHTML = C.storePickerHtml();
   const LIKE_ICONS = { porridge: '🥣', soup: '🍲', chicken: '🍗', meat: '🥩', fish: '🐟', veg: '🥦', potato: '🥔', pasta: '🍝', dairy: '🧀', eggs: '🥚', bakery: '🥞' };
   $('#likes').innerHTML = window.LIKES.map((l) =>
     `<label class="chip"><input type="checkbox" value="${l.id}"><span>${LIKE_ICONS[l.id] || ''} ${esc(l.label)}</span></label>`).join('');
@@ -24,7 +24,7 @@
     return {
       budget: +$('#budget').value || 80,
       people: C.clamp(+$('#people').value || 1, 1, 8),
-      store: $('#store').value,
+      store: ($('input[name=store]:checked') || { value: C.storeId }).value,
       meals: checked('#meals'),
       kcalMode: $('input[name=kcalMode]:checked').value,
       kcalValue: +$('#kcalValue').value || 2000,
@@ -38,7 +38,8 @@
   }
   function write(s) {
     const setChecks = (sel, vals) => $$(sel + ' input').forEach((i) => { i.checked = vals.includes(i.value); });
-    $('#budget').value = s.budget; $('#people').value = s.people; $('#store').value = s.store;
+    $('#budget').value = s.budget; $('#people').value = s.people;
+    $$('input[name=store]').forEach((i) => { i.checked = i.value === s.store; });
     setChecks('#meals', s.meals);
     $$('input[name=kcalMode]').forEach((i) => { i.checked = i.value === s.kcalMode; });
     $$('input[name=level]').forEach((i) => { i.checked = +i.value === +s.level; });
@@ -61,6 +62,11 @@
       $('#kcalResult').innerHTML = `<div class="big">${k.target} <small>ккал/день</small></div>
         <div class="meta">ИМТ ${k.bmi.toFixed(1)} — ${C.bmiLabel(k.bmi)}<br>базовый обмен ${Math.round(k.bmr)} · с активностью ${Math.round(k.tdee)}</div>`;
     }
+    if (s.store !== C.storeId) { C.setActiveStore(s.store); C.updatePill(); }
+    const ps = C.priceStatus();
+    $('#storeHint').innerHTML = !ps.store.live ? 'Цены примерные, заказ — по ссылкам на поиск.'
+      : ps.n ? `Цены ${esc(ps.store.gen)} от ${C.fmtDate(ps.at)} · <a href="prices.html">обновить</a>`
+      : `Цены пока примерные · <a href="prices.html#helper">подтянуть из ${esc(ps.store.gen)}</a>`;
     const lv = window.LEVELS[s.level].label.toLowerCase();
     $('#actionSum').innerHTML = `<b>${s.budget} р.</b> на ${s.people} ${C.plural(s.people, 'человека', 'человек', 'человек')} · ${target} ккал/день · ${s.meals.length} ${C.plural(s.meals.length, 'приём', 'приёма', 'приёмов')} · ${lv}`;
     C.saveSettings(s);

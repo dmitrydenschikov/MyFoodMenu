@@ -15,8 +15,8 @@
   <section class="hero">
     <div class="eyebrow">Планировщик питания</div>
     <h1>Вкусно на неделю — и в рамках бюджета</h1>
-    <p>Укажите сумму, что есть дома и сколько времени готовы стоять у плиты. Мы соберём меню на 7 дней и список покупок с ценами Евроопта.</p>
-    <div class="hero-steps"><span><b>1</b>Параметры</span><span><b>2</b>Меню на неделю</span><span><b>3</b>Список покупок</span></div>
+    <p>Укажите сумму, что есть дома и сколько времени готовы стоять у плиты. Мы соберём меню на 7 дней и список покупок по ценам вашего магазина — и переложим его в корзину Е-доставки или Green.</p>
+    <div class="hero-steps"><span><b>1</b>Параметры</span><span><b>2</b>Меню на неделю</span><span><b>3</b>Корзина в магазине</span></div>
     <div class="hero-art" aria-hidden="true"><span>🥔</span><span>🍲</span><span>🥕</span><span>🍳</span><span>🥗</span><span>🍗</span></div>
   </section>
 
@@ -38,10 +38,11 @@
         <button type="button" data-v="50">50 р.</button><button type="button" data-v="80">80 р.</button>
         <button type="button" data-v="100">100 р.</button><button type="button" data-v="150">150 р.</button>
       </div>
-      <label class="field" style="margin-bottom:0">
-        <span>Где покупать (для ссылок в списке)</span>
-        <select id="store"></select>
-      </label>
+      <div class="field" style="margin-bottom:0">
+        <span>Где заказываете продукты</span>
+        <div id="stores"></div>
+        <small class="hint" id="storeHint"></small>
+      </div>
     </section>
 
     <section class="card step-card">
@@ -142,7 +143,7 @@
     <div class="sum" id="actionSum"></div>
     <button class="btn btn-primary btn-lg" id="generate">Составить меню →</button>
   </div>
-  <p class="footer">Цены ориентировочные — уточните во вкладке «Цены» или подтяните из Е-доставки.</p>
+  <p class="footer">Пока цены не обновлены из магазина, используются примерные. Обновить их можно на странице «Магазин».</p>
 </main>
 <script src="data.js"></script>
 <script src="core.js"></script>

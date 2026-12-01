@@ -369,7 +369,13 @@ a.bm { display: inline-block; margin-top: 6px; background: var(--primary); color
 .price-table .src.live { color: var(--primary); text-decoration: none; font-weight: 700; }
 .price-table .src.manual { color: var(--warn); font-weight: 700; }
 .price-table .src-name { font-size: 11px; color: var(--muted); max-width: 280px; }
-@media (max-width: 600px) { .price-table .hide-m { display: none; } .price-table th, .price-table td { padding: 8px; } }
+.price-table .src-name, .price-table a.src { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .price-table .hide-m { display: none; }
+  .price-table th, .price-table td { padding: 8px 6px; }
+  .price-table input { width: 64px; padding: 6px; }
+  .price-table td:first-child { overflow-wrap: anywhere; }
+}
 
 /* ---------- пустые состояния, тост ---------- */
 .empty { text-align: center; padding: 56px 20px; background: var(--surface); border: 1px dashed var(--line); border-radius: 24px; }
@@ -395,3 +401,45 @@ a.bm { display: inline-block; margin-top: 6px; background: var(--primary); color
   .action-bar .sum { font-size: 12px; width: 100%; padding: 0 6px; }
   .action-bar .btn-lg { padding: 12px 16px; }
 }
+
+/* ---------- магазины ---------- */
+.store-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+@media (max-width: 520px) { .store-cards { grid-template-columns: 1fr; } }
+.store-card { position: relative; cursor: pointer; }
+.store-card input { position: absolute; opacity: 0; pointer-events: none; }
+.store-card > div { display: flex; align-items: center; gap: 10px; height: 100%; padding: 10px 12px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface); transition: .12s; }
+.store-card input:checked + div { border-color: var(--primary); background: var(--primary-soft); }
+.store-card input:focus-visible + div { outline: 2px solid var(--primary); outline-offset: 2px; }
+.store-logo { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 16px; color: var(--ci, #fff); background: var(--c, var(--primary)); }
+.sc-t { min-width: 0; }
+.sc-t b { display: block; font-size: 14px; line-height: 1.2; }
+.sc-t small { color: var(--muted); font-size: 12px; }
+.store-cards.compact .store-card > div { padding: 7px 10px; }
+.store-cards.compact .store-logo { width: 28px; height: 28px; font-size: 14px; border-radius: 8px; }
+.store-line { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.store-line > .muted { font-size: 14px; font-weight: 600; }
+.store-line .store-cards { flex: 1; max-width: 620px; }
+@media (max-width: 520px) {
+  .store-line { flex-direction: column; align-items: stretch; }
+  .store-line .store-cards { grid-template-columns: repeat(3, 1fr); }
+  .store-line .sc-t small { display: none; }
+  .store-line .store-card > div { gap: 6px; padding: 7px 8px; }
+}
+#storeHint { display: block; margin-top: 8px; }
+
+.cart-cta { border: 1px solid var(--line); background: linear-gradient(135deg, var(--primary-soft), var(--surface)); border-radius: var(--r); padding: 18px; margin-bottom: 16px; display: grid; gap: 14px; }
+.cart-cta.muted-cta { background: var(--surface); }
+.cc-head { display: flex; gap: 12px; align-items: flex-start; }
+.cc-head .store-logo { width: 42px; height: 42px; font-size: 20px; border-radius: 12px; }
+.cc-head h2 { margin: 0 0 2px; font-size: 18px; }
+.cc-head p { margin: 0; color: var(--muted); font-size: 14px; }
+.cc-steps { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; counter-reset: cc; }
+@media (max-width: 860px) { .cc-steps { grid-template-columns: 1fr; } }
+.cc-steps li { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13.5px; counter-increment: cc; }
+.cc-steps li::before { content: counter(cc); display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--primary); color: var(--primary-ink); font-weight: 800; font-size: 12px; margin-right: 6px; }
+.cc-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.cc-actions small { color: var(--muted); font-size: 12.5px; }
+.card-title { margin: 0 0 12px; font-size: 17px; }
+.link-btn.go { color: var(--primary); }
+.bm-hint { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.empty.sent { margin-top: 40px; }
